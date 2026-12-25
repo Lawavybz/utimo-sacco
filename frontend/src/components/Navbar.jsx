@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
     Bell,
     Menu,
@@ -19,6 +19,8 @@ export default function Navbar({
     user = { name: "Beatrice Njeri", initials: "BN" },
     notificationCount = 6,
     onSearch,
+    profilePath = "/admin/profile",
+    notificationsPath = "/admin/notifications",
 }) {
     const [searchFocused, setSearchFocused] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
@@ -101,7 +103,7 @@ export default function Navbar({
                     {/* Notifications Bell */}
                     <button
                         type="button"
-                        onClick={() => navigate("/admin/notifications")}
+                        onClick={() => navigate(notificationsPath)}
                         aria-label="Notifications"
                         className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F294A] dark:border-white/10 dark:bg-[#183152] dark:text-[#EBF1FF] dark:hover:bg-[#1E3A5F]"
                     >
@@ -126,12 +128,14 @@ export default function Navbar({
                     </button>
 
                     {/* Initials-Only Avatar Circle (no name/role next to it) */}
-                    <div
+                    <Link
+                        to={profilePath}
                         title={user.name}
-                        className="ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F294A] text-xs font-semibold text-white dark:bg-[#1D5BB8]"
+                        aria-label="View Profile"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F294A] text-xs font-bold text-white hover:bg-[#1D5BB8] dark:bg-[#1D5BB8] dark:hover:bg-[#004395] transition-colors cursor-pointer"
                     >
                         {user.initials}
-                    </div>
+                    </Link>
                 </div>
 
                 {/* Mobile 3-Dot Overflow Menu */}
@@ -182,7 +186,7 @@ export default function Navbar({
                                     type="button"
                                     onClick={() => {
                                         setMobileMenuOpen(false);
-                                        navigate("/admin/notifications");
+                                        navigate(notificationsPath);
                                     }}
                                     className="relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#0F294A] hover:bg-[#EFF4FF] dark:text-white dark:hover:bg-white/10"
                                 >
@@ -195,12 +199,15 @@ export default function Navbar({
                                     )}
                                 </button>
 
-                                <div
+                                <Link
+                                    to={profilePath}
                                     title={user.name}
-                                    className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0F294A] text-xs font-semibold text-white dark:bg-[#1D5BB8]"
+                                    aria-label="View Profile"
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0F294A] text-xs font-semibold text-white hover:bg-[#1D5BB8] dark:bg-[#1D5BB8] dark:hover:bg-[#004395] transition-colors"
                                 >
                                     {user.initials}
-                                </div>
+                                </Link>
                             </div>
                         </div>
                     )}

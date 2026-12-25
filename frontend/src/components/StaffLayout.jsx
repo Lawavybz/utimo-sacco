@@ -26,6 +26,10 @@ export default function StaffLayout({
     });
 
     useEffect(() => {
+        document.title = `${title} — Utimo SACCO Admin Portal`;
+    }, [title]);
+
+    useEffect(() => {
         const root = document.documentElement;
         if (isDark) {
             root.classList.add("dark");

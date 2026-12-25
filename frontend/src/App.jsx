@@ -35,25 +35,19 @@ import NotificationsPage from './pages/admin/NotificationsPage'
 import SaccoProfilePage from './pages/admin/settings/SaccoProfilePage'
 import SystemSettingsPage from './pages/admin/settings/SystemSettingsPage'
 import AuditLogPage from './pages/admin/settings/AuditLogPage'
+import AdminProfilePage from './pages/admin/AdminProfilePage'
 
-function TempDashboard({ title }) {
-  return (
-    <div className="min-h-screen bg-[#F4F6F8] flex items-center justify-center p-6">
-      <div className="bg-white border border-[#E2E8F0] rounded-xl p-8 max-w-md w-full text-center shadow-sm">
-        <h1 className="text-xl font-bold text-[#1E293B]">{title}</h1>
-        <p className="text-sm text-[#64748B] mt-2">
-          Next up! We'll wire this Stitch page straight into the StaffLayout shell.
-        </p>
-        <Link
-          to="/admin"
-          className="inline-block mt-6 px-5 py-2.5 rounded-lg bg-[#0F4C5C] text-white text-sm font-semibold hover:bg-[#176B7D]"
-        >
-          Back to Admin Workspace
-        </Link>
-      </div>
-    </div>
-  )
-}
+//Member utilities 
+import MemberHomePage from './pages/member/MemberHomePage'
+import MemberProfilePage from './pages/member/MemberProfilePage'
+import MemberSavingsPage from './pages/member/MemberSavingsPage'
+import ApplyLoanPage from './pages/member/loans/ApplyLoanPage'
+import MemberApplicationsPage from './pages/member/loans/MemberApplicationsPage'
+import MemberActiveLoansPage from './pages/member/loans/MemberActiveLoansPage'
+import MemberStatementsPage from './pages/member/MemberStatementsPage'
+import MemberHelpPage from './pages/member/MemberHelpPage'
+import MemberNoticesPage from './pages/member/MemberNoticesPage'
+
 
 export default function App() {
   return (
@@ -104,7 +98,17 @@ export default function App() {
         <Route path="/admin/settings/audit-log" element={<AuditLogPage />} />
 
         {/* Member Portal */}
-        <Route path="/member" element={<TempDashboard title="Member Portal (Coming Next)" />} />
+        <Route path="/member" element={<MemberHomePage />} />
+        <Route path="/member/profile" element={<MemberProfilePage />} />
+        <Route path="/member/savings" element={<MemberSavingsPage />} />
+        <Route path="/member/loans/apply" element={<ApplyLoanPage />} />
+        <Route path="/member/loans/applications" element={<MemberApplicationsPage />} />
+        <Route path="/member/loans/active" element={<MemberActiveLoansPage />} />
+        <Route path="/member/statements" element={<MemberStatementsPage />} />
+        <Route path="/member/help" element={<MemberHelpPage />} />
+        <Route path="/member/notices" element={<MemberNoticesPage />} />
+        <Route path="/admin/profile" element={<AdminProfilePage />} />
+
       </Routes>
     </BrowserRouter>
   )
