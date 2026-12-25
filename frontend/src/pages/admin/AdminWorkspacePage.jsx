@@ -230,9 +230,12 @@ export default function AdminWorkspacePage() {
     return (
         <StaffLayout
             title="Admin Settings & Loan Products"
+            breadcrumbs={[
+                { label: 'Dashboard', to: '/admin/dashboard' },
+                { label: 'Admin Settings & Loan Products' },
+            ]}
             searchValue={search}
             onSearchChange={setSearch}
-            searchPlaceholder="Search users, logs..."
         >
             {/* Tab Bar */}
             <div className="border-b border-[#E2E8F0] flex gap-6 mb-6">
@@ -242,8 +245,8 @@ export default function AdminWorkspacePage() {
                         type="button"
                         onClick={() => setActiveTab(tab.id)}
                         className={`pb-3 text-sm font-semibold border-b-2 transition cursor-pointer ${activeTab === tab.id
-                                ? 'border-[#0F4C5C] text-[#0F4C5C]'
-                                : 'border-transparent text-[#64748B] hover:text-[#1E293B]'
+                            ? 'border-[#0F4C5C] text-[#0F4C5C]'
+                            : 'border-transparent text-[#64748B] hover:text-[#1E293B]'
                             }`}
                     >
                         {tab.label}
@@ -299,8 +302,8 @@ export default function AdminWorkspacePage() {
                                         <td className="px-6 py-4">
                                             <span
                                                 className={`inline-flex px-2.5 py-1 rounded-full text-xs font-semibold ${u.is_active
-                                                        ? 'bg-[#ECFDF5] text-[#047857]'
-                                                        : 'bg-[#FEF2F2] text-[#B91C1C]'
+                                                    ? 'bg-[#ECFDF5] text-[#047857]'
+                                                    : 'bg-[#FEF2F2] text-[#B91C1C]'
                                                     }`}
                                             >
                                                 {u.is_active ? 'Active' : 'Inactive'}

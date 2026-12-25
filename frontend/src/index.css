@@ -1,17 +1,80 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
-  --font-sans: "Inter", system-ui, sans-serif;
-  --color-brand: #0F4C5C;
-  --color-brand-hover: #176B7D;
-  --color-brand-tint: #EAF2F6;
+  /* Brand & Accent */
+  --color-primary: #1D5BB8;
+  --color-primary-hover: #004395;
+  --color-primary-container: #E6F0FA;
+  --color-on-primary-container: #002E6A;
+
+  /* Navy Shell (Sidebar & Headings) */
+  --color-navy: #0F294A;
+  --color-navy-surface: #183152;
+  --color-navy-text: #EBF1FF;
+  --color-navy-muted: #95ACD4;
+
+  /* Neutrals */
+  --color-secondary: #485F83;
+  --color-secondary-container: #EFF4FF;
+  --color-canvas: #F4F6F9;
+  --color-surface-low: #F8FAFC;
+  --color-surface-variant: #475569;
+  --color-outline: #CBD5E1;
+  --color-outline-variant: #E2E8F0;
+
+  /* Semantic Status */
+  --color-success: #006D30;
+  --color-success-bg: #DCFCE7;
+  --color-success-text: #00210A;
+  --color-warning: #9B4500;
+  --color-warning-bg: #FEF3C7;
+  --color-warning-text: #331200;
+  --color-error: #BF0715;
+  --color-error-bg: #FEE2E2;
+  --color-error-text: #93000B;
+  --color-info: #006399;
+  --color-info-bg: #E0F2FE;
+  --color-info-text: #001D32;
+  --color-neutral-badge: #F1F5F9;
+  --color-neutral-badge-text: #334155;
+
+  /* Typography */
+  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
 }
 
-.geo-pattern {
-  background-color: #0F4C5C;
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    radial-gradient(circle at center, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 64px 64px;
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-navy);
+  }
+
+  .dark body {
+    background-color: #0B192C;
+    color: #EBF1FF;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle custom scrollbar for the sidebar */
+.sidebar-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(149, 172, 212, 0.25);
+  border-radius: 9999px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(149, 172, 212, 0.45);
 }

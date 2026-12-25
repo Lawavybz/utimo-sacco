@@ -1,0 +1,17 @@
+# Internal design specs & scratch notes
+specs/
+
+# Python / Backend / ML
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+*.pkl
+*.joblib
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json

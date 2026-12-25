@@ -1,0 +1,120 @@
+import {
+    LayoutDashboard,
+    Users,
+    PiggyBank,
+    Landmark,
+    ArrowLeftRight,
+    Calculator,
+    ShieldCheck,
+    BarChart3,
+    Bell,
+    Settings,
+} from "lucide-react";
+
+export const ADMIN_NAV_GROUPS = [
+    {
+        id: "dashboard",
+        label: "Dashboard",
+        icon: LayoutDashboard,
+        path: "/admin/dashboard",
+    },
+    {
+        id: "members",
+        label: "Members",
+        icon: Users,
+        badge: 5,
+        items: [
+            { label: "All Members", path: "/admin/members" },
+            { label: "Register Member", path: "/admin/members/register" },
+            { label: "Membership Applications", path: "/admin/members/applications", badge: 5 },
+            { label: "Member Groups", path: "/admin/members/groups" },
+        ],
+    },
+    {
+        id: "savings",
+        label: "Savings & Shares",
+        icon: PiggyBank,
+        items: [
+            { label: "Accounts", path: "/admin/savings/accounts" },
+            { label: "Deposits", path: "/admin/savings/deposits" },
+            { label: "Withdrawals", path: "/admin/savings/withdrawals" },
+            { label: "Share Capital", path: "/admin/savings/shares" },
+            { label: "Dividends", path: "/admin/savings/dividends" },
+        ],
+    },
+    {
+        id: "loans",
+        label: "Loans",
+        icon: Landmark,
+        badge: 32,
+        items: [
+            { label: "Loan Applications", path: "/admin/loans/applications", badge: 12 },
+            { label: "Appraisal Queue", path: "/admin/loans/appraisal", badge: 7 },
+            { label: "Risk Assessments", path: "/admin/loans/risk-assessments" },
+            { label: "Committee Decisions", path: "/admin/loans/committee", badge: 4 },
+            { label: "Active Loans", path: "/admin/loans/active" },
+            { label: "Repayments", path: "/admin/loans/repayments" },
+            { label: "Overdue Loans", path: "/admin/loans/overdue", badge: 9 },
+            { label: "Lending Policies", path: "/admin/loans/policies" },
+        ],
+    },
+    {
+        id: "transactions",
+        label: "Transactions",
+        icon: ArrowLeftRight,
+        items: [
+            { label: "Record Transaction", path: "/admin/transactions/new" },
+            { label: "Transaction History", path: "/admin/transactions/history" },
+            { label: "Reversals & Adjustments", path: "/admin/transactions/reversals" },
+        ],
+    },
+    {
+        id: "accounting",
+        label: "Accounting",
+        icon: Calculator,
+        items: [
+            { label: "Cash & Bank", path: "/admin/accounting/cash-bank" },
+            { label: "Income & Expenses", path: "/admin/accounting/income-expenses" },
+            { label: "Reconciliation", path: "/admin/accounting/reconciliation" },
+        ],
+    },
+    {
+        id: "staff",
+        label: "Staff & Access",
+        icon: ShieldCheck,
+        items: [
+            { label: "Staff Members", path: "/admin/staff/members" },
+            { label: "Roles & Permissions", path: "/admin/staff/roles" },
+            { label: "Approval Limits", path: "/admin/staff/limits" },
+        ],
+    },
+    {
+        id: "reports",
+        label: "Reports",
+        icon: BarChart3,
+        items: [
+            { label: "Member Reports", path: "/admin/reports/members" },
+            { label: "Savings & Shares Reports", path: "/admin/reports/savings" },
+            { label: "Loan Portfolio & Arrears", path: "/admin/reports/loans" },
+            { label: "Financial Reports", path: "/admin/reports/financial" },
+            { label: "Risk Reports", path: "/admin/reports/risk" },
+        ],
+    },
+    {
+        id: "notifications",
+        label: "Notifications",
+        icon: Bell,
+        path: "/admin/notifications",
+        badge: 6,
+    },
+    {
+        id: "settings",
+        label: "Settings",
+        icon: Settings,
+        items: [
+            { label: "SACCO Profile", path: "/admin/settings/profile" },
+            { label: "System Settings", path: "/admin/settings/system" },
+            { label: "Audit Log", path: "/admin/settings/audit-log" },
+        ],
+    },
+];
