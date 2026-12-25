@@ -1,127 +1,204 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Mail, Lock, Eye, EyeOff, ArrowRight, Info } from 'lucide-react'
-import AuthBrandPanel from '../../components/AuthBrandPanel'
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+    AlertCircle,
+    ArrowRight,
+    Eye,
+    EyeOff,
+    Info,
+    Landmark,
+    Loader2,
+    Lock,
+    Mail,
+} from "lucide-react";
+import AuthBrandPanel from "../../components/AuthBrandPanel";
 
 export default function StaffLoginPage() {
-    const navigate = useNavigate()
-    const [email, setEmail] = useState('')
-    const [password, setPassword] = useState('')
-    const [showPwd, setShowPwd] = useState(false)
-    const [remember, setRemember] = useState(true)
-    const [error, setError] = useState('')
+    const navigate = useNavigate();
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
+    const [showPwd, setShowPwd] = useState(false);
+    const [remember, setRemember] = useState(true);
+    const [error, setError] = useState("");
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     const handleSubmit = (e) => {
-        e.preventDefault()
-        if (!email.includes('@')) return setError('Enter a valid work email address.')
-        if (password.length < 4) return setError('Please enter your password.')
+        e.preventDefault();
+        if (isSubmitting) return;
+
+        if (!email.includes("@")) {
+            return setError("Enter a valid work email address.");
+        }
+        if (password.length < 4) {
+            return setError("Please enter your password.");
+        }
+
+        setError("");
+        setIsSubmitting(true);
 
         // Temporary demo redirect until FastAPI JWT auth is wired
-        navigate('/admin')
-    }
+        setTimeout(() => {
+            navigate("/admin");
+        }, 1200);
+    };
 
     return (
-        <div className="min-h-screen flex flex-col lg:flex-row">
-            <AuthBrandPanel />
+        <div className="min-h-screen bg-white p-3 sm:p-4 flex items-center justify-center">
+           <div className="w-full lg:min-h-[calc(100vh-2rem)] grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+                {/* Left Brand Panel (hidden on mobile & tablet) */}
+                <AuthBrandPanel
+                    variant="staff"
+                    headline="Utimo SACCO Operations Console"
+                    description="Manage member records, daily vehicle remittances, loan appraisals, credit risk assessments, and financial reporting securely."
+                    imageSrc="/staff-hero.jpg"
+                    imageAlt="Utimo SACCO Staff Console"
+                    highlights={[
+                        "Role-based access & audit logging",
+                        "Loan appraisal & risk workflow tools",
+                        "2FA enforced for privileged accounts",
+                    ]}
+                />
 
-            <main className="flex-1 bg-white flex items-center justify-center p-6 sm:p-10 lg:p-16">
-                <div className="w-full max-w-md">
-                    <h2 className="text-2xl font-bold text-[#1E293B] tracking-tight">Sign in to Utimo Sacco</h2>
-                    <p className="text-sm text-[#64748B] mt-1">Choose your portal below to continue securely.</p>
-
-                    <div className="mt-6 p-1 bg-[#F4F6F8] border border-[#E2E8F0] rounded-xl grid grid-cols-2 gap-1">
-                        <button
-                            type="button"
-                            onClick={() => navigate('/login')}
-                            className="py-2.5 text-sm font-semibold rounded-lg text-[#64748B] hover:text-[#1E293B] transition cursor-pointer"
-                        >
-                            Member Login
-                        </button>
-                        <button
-                            type="button"
-                            className="py-2.5 text-sm font-semibold rounded-lg bg-white text-[#0F4C5C] shadow-sm"
-                        >
-                            Staff Login
-                        </button>
-                    </div>
-
-                    {error && (
-                        <div className="mt-4 px-3.5 py-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-xs font-medium">
-                            {error}
-                        </div>
-                    )}
-
-                    <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-                        <div>
-                            <label htmlFor="staffEmail" className="block text-sm font-medium text-[#1E293B] mb-1.5">
-                                Work Email
-                            </label>
-                            <div className="relative">
-                                <Mail className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                                <input
-                                    id="staffEmail"
-                                    type="email"
-                                    value={email}
-                                    onChange={(e) => { setEmail(e.target.value); setError('') }}
-                                    placeholder="name@utimosacco.co.ke"
-                                    className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F4C5C] focus:ring-2 focus:ring-[#0F4C5C]/15"
-                                />
+                {/* Right Centered Login Card */}
+                <main className="flex flex-col items-center justify-between bg-transparent p-4 sm:p-8 lg:p-12">
+                    <div className="w-full max-w-sm my-auto">
+                        {/* Horizontal Logo & Title */}
+                        <div className="flex flex-col items-center text-center mb-7">
+                            <div className="flex items-center gap-2.5 mb-5">
+                                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F294A] text-white">
+                                    <Landmark className="h-5 w-5" />
+                                </div>
+                                <span className="text-lg font-bold text-[#0F294A] tracking-tight">
+                                    Utimo SACCO
+                                </span>
                             </div>
+                            <h2 className="text-2xl font-bold text-[#0F294A] tracking-tight">
+                                Staff Sign In
+                            </h2>
+                            <p className="text-xs text-slate-500 mt-1">
+                                Sign in with your authorized work email and password.
+                            </p>
                         </div>
 
-                        <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                                <label htmlFor="staffPassword" className="block text-sm font-medium text-[#1E293B]">
-                                    Password
-                                </label>
-                                <span className="text-xs font-medium text-[#0F4C5C]">Contact Admin to reset</span>
+                        {error && (
+                            <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-[#93000B]">
+                                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#BF0715]" />
+                                <span>{error}</span>
                             </div>
-                            <div className="relative">
-                                <Lock className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                                <input
-                                    id="staffPassword"
-                                    type={showPwd ? 'text' : 'password'}
-                                    value={password}
-                                    onChange={(e) => { setPassword(e.target.value); setError('') }}
-                                    placeholder="Enter password"
-                                    className="w-full pl-10 pr-10 py-2.5 rounded-lg border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0F4C5C] focus:ring-2 focus:ring-[#0F4C5C]/15"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPwd((v) => !v)}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#1E293B] cursor-pointer"
-                                    aria-label="Toggle password visibility"
+                        )}
+
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            {/* Work Email */}
+                            <div>
+                                <label
+                                    htmlFor="staffEmail"
+                                    className="block text-xs font-semibold text-[#0F294A] mb-1.5"
                                 >
-                                    {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                                </button>
+                                    Work Email
+                                </label>
+                                <div className="relative">
+                                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        id="staffEmail"
+                                        type="email"
+                                        disabled={isSubmitting}
+                                        value={email}
+                                        onChange={(e) => {
+                                            setEmail(e.target.value);
+                                            setError("");
+                                        }}
+                                        placeholder="name@utimosacco.co.ke"
+                                        className="w-full rounded-xl border border-slate-300 bg-[#F8FAFC] pl-10 pr-4 py-2.5 text-sm text-[#0F294A] focus:border-[#1D5BB8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D5BB8]/20 disabled:opacity-60"
+                                    />
+                                </div>
                             </div>
-                        </div>
 
-                        <label className="flex items-center gap-2 text-sm text-[#475569] cursor-pointer">
-                            <input
-                                type="checkbox"
-                                checked={remember}
-                                onChange={(e) => setRemember(e.target.checked)}
-                                className="w-4 h-4 accent-[#0F4C5C]"
-                            />
-                            Remember me on this device
-                        </label>
+                            {/* Password */}
+                            <div>
+                                <div className="flex items-center justify-between mb-1.5">
+                                    <label
+                                        htmlFor="staffPassword"
+                                        className="block text-xs font-semibold text-[#0F294A]"
+                                    >
+                                        Password
+                                    </label>
+                                    <span className="text-[11px] font-medium text-[#1D5BB8]">
+                                        Contact Admin to reset
+                                    </span>
+                                </div>
+                                <div className="relative">
+                                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        id="staffPassword"
+                                        type={showPwd ? "text" : "password"}
+                                        disabled={isSubmitting}
+                                        value={password}
+                                        onChange={(e) => {
+                                            setPassword(e.target.value);
+                                            setError("");
+                                        }}
+                                        placeholder="Enter password"
+                                        className="w-full rounded-xl border border-slate-300 bg-[#F8FAFC] pl-10 pr-10 py-2.5 text-sm text-[#0F294A] focus:border-[#1D5BB8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D5BB8]/20 disabled:opacity-60"
+                                    />
+                                    <button
+                                        type="button"
+                                        disabled={isSubmitting}
+                                        onClick={() => setShowPwd((v) => !v)}
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0F294A] cursor-pointer disabled:opacity-50"
+                                        aria-label="Toggle password visibility"
+                                    >
+                                        {showPwd ? (
+                                            <EyeOff className="w-4 h-4" />
+                                        ) : (
+                                            <Eye className="w-4 h-4" />
+                                        )}
+                                    </button>
+                                </div>
+                            </div>
 
-                        <button
-                            type="submit"
-                            className="w-full py-3 rounded-lg bg-[#0F4C5C] hover:bg-[#176B7D] text-white text-sm font-semibold transition flex items-center justify-center gap-2 cursor-pointer"
-                        >
-                            Sign In to Workspace
-                            <ArrowRight className="w-4 h-4" />
-                        </button>
+                            <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    disabled={isSubmitting}
+                                    checked={remember}
+                                    onChange={(e) => setRemember(e.target.checked)}
+                                    className="w-4 h-4 accent-[#1D5BB8] rounded"
+                                />
+                                Remember me on this device
+                            </label>
 
-                        <div className="px-3.5 py-2.5 rounded-lg bg-[#EAF2F6] text-[#0F4C5C] text-xs flex items-start gap-2">
-                            <Info className="w-4 h-4 shrink-0 mt-0.5" />
-                            <span>Authorized staff only: Admin, Credit Officer, Credit Committee, and Finance.</span>
-                        </div>
-                    </form>
-                </div>
-            </main>
+                            {/* Submit Button → disabled with spinner + "Processing..." */}
+                            <button
+                                type="submit"
+                                disabled={isSubmitting}
+                                className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#0F294A] hover:bg-[#1D5BB8] disabled:bg-[#0F294A]/75 disabled:cursor-not-allowed py-3 text-sm font-semibold text-white transition-colors cursor-pointer"
+                            >
+                                {isSubmitting ? (
+                                    <>
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                        Processing...
+                                    </>
+                                ) : (
+                                    <>
+                                        Sign In to Workspace
+                                        <ArrowRight className="h-4 w-4" />
+                                    </>
+                                )}
+                            </button>
+
+                            <div className="rounded-xl bg-[#E6F0FA] px-3.5 py-2.5 text-[11px] text-[#002E6A] flex items-start gap-2">
+                                <Info className="h-4 w-4 shrink-0 mt-0.5 text-[#1D5BB8]" />
+                                <span>
+                                    Authorized staff only: Admin, Credit Officer, Credit Committee, and Finance.
+                                </span>
+                            </div>
+                        </form>
+                    </div>
+                    <p className="mt-8 text-center text-[11px] text-slate-400">
+                        Utimo SACCO Admin Console · Version 1.0
+                    </p>
+                </main>
+            </div>
         </div>
-    )
+    );
 }

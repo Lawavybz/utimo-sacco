@@ -78,3 +78,16 @@
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(149, 172, 212, 0.45);
 }
+
+@keyframes pinWave {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.animate-pin-wave {
+  animation: pinWave 0.75s ease-in-out infinite;
+}
