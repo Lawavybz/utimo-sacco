@@ -48,6 +48,45 @@ import MemberStatementsPage from './pages/member/MemberStatementsPage'
 import MemberHelpPage from './pages/member/MemberHelpPage'
 import MemberNoticesPage from './pages/member/MemberNoticesPage'
 
+//Credit/Loan Officer Utilities
+import OfficerDashboardPage from './pages/officer/OfficerDashboardPage'
+import OfficerQueuePage from './pages/officer/OfficerQueuePage'
+import OfficerApplicationDetailPage from './pages/officer/OfficerApplicationDetailPage'
+import OfficerRiskAssessmentPage from './pages/officer/OfficerRiskAssessmentPage'
+import OfficerAppraisalPage from './pages/officer/OfficerAppraisalPage'
+import OfficerRequestInfoPage from './pages/officer/OfficerRequestInfoPage'
+import OfficerActivityHistoryPage from './pages/officer/OfficerActivityHistoryPage'
+import OfficerMembersPage from './pages/officer/OfficerMembersPage'
+import OfficerActiveLoansPage from './pages/officer/OfficerActiveLoansPage'
+import OfficerRiskListPage from './pages/officer/OfficerRiskListPage'
+import OfficerReportsPage from './pages/officer/OfficerReportsPage'
+import OfficerNotificationsPage from './pages/officer/OfficerNotificationsPage'
+import OfficerProfilePage from './pages/officer/OfficerProfilePage'
+
+//Commitee Member Utilities
+import CommitteeDashboardPage from './pages/committee/CommitteeDashboardPage'
+import CommitteeQueuePage from './pages/committee/CommitteeQueuePage'
+import CommitteeCaseReviewPage from './pages/committee/CommitteeCaseReviewPage'
+import CommitteeRiskSummaryPage from './pages/committee/CommitteeRiskSummaryPage'
+import CommitteeRecordDecisionPage from './pages/committee/CommitteeRecordDecisionPage'
+import CommitteeDecisionHistoryPage from './pages/committee/CommitteeDecisionHistoryPage'
+import CommitteeReportsPage from './pages/committee/CommitteeReportsPage'
+import CommitteeNotificationsPage from './pages/committee/CommitteeNotificationsPage'
+import CommitteeProfilePage from './pages/committee/CommitteeProfilePage'
+
+// Finance/ Accountant Utilities
+import FinanceDashboardPage from './pages/finance/FinanceDashboardPage'
+import FinanceRecordContributionPage from './pages/finance/FinanceRecordContributionPage'
+import FinanceRecordWithdrawalPage from './pages/finance/FinanceRecordWithdrawalPage'
+import FinanceRecordLoanRepaymentPage from './pages/finance/FinanceRecordLoanRepaymentPage'
+import FinanceTransactionHistoryPage from './pages/finance/FinanceTransactionHistoryPage'
+import FinanceReversalsPage from './pages/finance/FinanceReversalsPage'
+import FinanceCashBankPage from './pages/finance/FinanceCashBankPage'
+import FinanceReconciliationPage from './pages/finance/FinanceReconciliationPage'
+import FinanceReportsPage from './pages/finance/FinanceReportsPage'
+import FinanceNotificationsPage from './pages/finance/FinanceNotificationsPage'
+import FinanceProfilePage from './pages/finance/FinanceProfilePage'
+
 
 export default function App() {
   return (
@@ -108,6 +147,49 @@ export default function App() {
         <Route path="/member/help" element={<MemberHelpPage />} />
         <Route path="/member/notices" element={<MemberNoticesPage />} />
         <Route path="/admin/profile" element={<AdminProfilePage />} />
+
+        {/* Credit Officer Portal */}
+        <Route path="/officer" element={<OfficerDashboardPage />} />
+        <Route path="/officer/queue" element={<OfficerQueuePage mode="assigned" />} />
+        <Route path="/officer/queue/unassigned" element={<OfficerQueuePage mode="unassigned" />} />
+        <Route path="/officer/applications/:id" element={<OfficerApplicationDetailPage />} />
+        <Route path="/officer/applications/:id/risk" element={<OfficerRiskAssessmentPage />} />
+        <Route path="/officer/applications/:id/appraisal" element={<OfficerAppraisalPage />} />
+        <Route path="/officer/applications/:id/request-info" element={<OfficerRequestInfoPage />} />
+        <Route path="/officer/applications/:id/history" element={<OfficerActivityHistoryPage />} />
+        <Route path="/officer/members" element={<OfficerMembersPage />} />
+        <Route path="/officer/active-loans" element={<OfficerActiveLoansPage />} />
+        <Route path="/officer/risk-assessments" element={<OfficerRiskListPage />} />
+        <Route path="/officer/reports" element={<OfficerReportsPage />} />
+        <Route path="/officer/notifications" element={<OfficerNotificationsPage />} />
+        <Route path="/officer/profile" element={<OfficerProfilePage />} />
+
+        {/* Credit Committee Portal */}
+        <Route path="/committee" element={<CommitteeDashboardPage />} />
+        <Route path="/committee/queue" element={<CommitteeQueuePage mode="ready" />} />
+        <Route path="/committee/queue/returned" element={<CommitteeQueuePage mode="returned" />} />
+        <Route path="/committee/cases/:id" element={<CommitteeCaseReviewPage />} />
+        <Route path="/committee/cases/:id/risk" element={<CommitteeRiskSummaryPage />} />
+        <Route path="/committee/cases/:id/decision" element={<CommitteeRecordDecisionPage />} />
+        <Route path="/committee/history" element={<CommitteeDecisionHistoryPage />} />
+        <Route path="/committee/reports" element={<CommitteeReportsPage />} />
+        <Route path="/committee/notifications" element={<CommitteeNotificationsPage />} />
+        <Route path="/committee/profile" element={<CommitteeProfilePage />} />
+
+        {/* Finance / Accountant Portal */}
+        <Route path="/finance" element={<FinanceDashboardPage />} />
+        <Route path="/finance/transactions/contribution" element={<FinanceRecordContributionPage />} />
+        <Route path="/finance/transactions/withdrawal" element={<FinanceRecordWithdrawalPage />} />
+        <Route path="/finance/transactions/repayment" element={<FinanceRecordLoanRepaymentPage />} />
+        <Route path="/finance/transactions/history" element={<FinanceTransactionHistoryPage />} />
+        <Route path="/finance/transactions/reversals" element={<FinanceReversalsPage />} />
+        <Route path="/finance/cash-bank" element={<FinanceCashBankPage view="all" />} />
+        <Route path="/finance/cash-bank/cash-book" element={<FinanceCashBankPage view="cash" />} />
+        <Route path="/finance/cash-bank/bank-activity" element={<FinanceCashBankPage view="bank" />} />
+        <Route path="/finance/reconciliation" element={<FinanceReconciliationPage />} />
+        <Route path="/finance/reports" element={<FinanceReportsPage />} />
+        <Route path="/finance/notifications" element={<FinanceNotificationsPage />} />
+        <Route path="/finance/profile" element={<FinanceProfilePage />} />
 
       </Routes>
     </BrowserRouter>
