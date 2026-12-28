@@ -1,117 +1,176 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-    AlertCircle,
     CheckCircle2,
     Circle,
     Clock,
-    FileUp,
+    FileText,
     Info,
-    Paperclip,
+    Loader2,
     PlusCircle,
-    Trash2,
-    Upload,
+    RefreshCw,
+    Users,
+    XCircle,
 } from "lucide-react";
 import MemberLayout from "../../../components/MemberLayout";
+import AlertBanner from "../../../components/alerts/AlertBanner";
+import { apiRequest } from "../../../api/client";
+import { useToast } from "../../../context/ToastContext";
 
-const INITIAL_APPLICATIONS = [
-    {
-        id: "APP-2026-0891",
-        product: "Development Loan",
-        amount: 450000,
-        term: "24 Months",
-        vehicle: "KDA 482B",
-        submittedDate: "23 Dec 2026",
-        status: "Under Review",
-        badgeStyle:
-            "bg-[#E0F2FE] text-[#006399] dark:bg-sky-950/60 dark:text-sky-300",
-        steps: [
-            { label: "Submitted (23 Dec 2026)", state: "done" },
-            { label: "Under Review by SACCO Credit Team", state: "active" },
-            { label: "Awaiting Committee Decision", state: "pending" },
-        ],
-        memberUpdateDate: "25 Dec 2026",
-        memberUpdateText:
-            "Your payslip and bank statement have been verified. Please ensure Guarantor #2 signs the consent form so your application can proceed to committee review.",
-    },
-    {
-        id: "APP-2026-0840",
-        product: "Vehicle Repair Loan",
-        amount: 80000,
-        term: "12 Months",
-        vehicle: "KDB 910F",
-        submittedDate: "12 Dec 2026",
-        status: "More Information Needed",
-        badgeStyle:
-            "bg-[#FEF3C7] text-[#9B4500] dark:bg-amber-950/60 dark:text-amber-300",
-        steps: [
-            { label: "Submitted (12 Dec 2026)", state: "done" },
-            { label: "Additional Document Requested", state: "active" },
-            { label: "Awaiting Committee Decision", state: "pending" },
-        ],
-        memberUpdateDate: "18 Dec 2026",
-        memberUpdateText:
-            "Please upload a clear copy of your renewed PSV Insurance Certificate for vehicle KDB 910F to resume review.",
-        actionRequired: {
-            docLabel: "PSV Insurance Certificate",
-            vehicle: "KDB 910F",
+function formatKSh(value) {
+    const num = Number(value) || 0;
+    return `KSh ${num.toLocaleString("en-KE", {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+    })}`;
+}
+
+function formatDate(dateValue) {
+    if (!dateValue) return "—";
+    const d = new Date(dateValue);
+    if (Number.isNaN(d.getTime())) return String(dateValue);
+    return d.toLocaleDateString("en-KE", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+    });
+}
+
+function formatStatusLabel(status) {
+    if (!status) return "Unknown";
+    return status
+        .toLowerCase()
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function getStatusBadge(status) {
+    switch (status) {
+        case "APPROVED":
+        case "DISBURSED":
+            return "bg-[#DCFCE7] text-[#006D30] dark:bg-green-950/60 dark:text-green-300";
+        case "REJECTED":
+        case "CANCELLED":
+        case "WITHDRAWN":
+            return "bg-red-100 text-[#93000B] dark:bg-red-950/60 dark:text-red-300";
+        case "PENDING_INFO":
+        case "MORE_INFO_NEEDED":
+            return "bg-[#FEF3C7] text-[#9B4500] dark:bg-amber-950/60 dark:text-amber-300";
+        case "SUBMITTED":
+        case "UNDER_REVIEW":
+        case "COMMITTEE_REVIEW":
+            return "bg-[#E0F2FE] text-[#006399] dark:bg-sky-950/60 dark:text-sky-300";
+        default:
+            return "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
+    }
+}
+
+function buildProgressSteps(app) {
+    const history = Array.isArray(app?.status_history) ? app.status_history : [];
+    if (history.length > 0) {
+        const steps = history.map((h, idx) => {
+            const isLast = idx === history.length - 1;
+            const terminal = [
+                "APPROVED",
+                "DISBURSED",
+                "REJECTED",
+                "CANCELLED",
+                "WITHDRAWN",
+            ].includes(h.to_status);
+            return {
+                label: `${formatStatusLabel(h.to_status)}${h.changed_at ? ` (${formatDate(h.changed_at)})` : ""
+                    }`,
+                reason: h.reason || null,
+                state: terminal
+                    ? h.to_status === "REJECTED" || h.to_status === "CANCELLED"
+                        ? "rejected"
+                        : "done"
+                    : isLast
+                        ? "active"
+                        : "done",
+            };
+        });
+
+        const currentTerminal = [
+            "APPROVED",
+            "DISBURSED",
+            "REJECTED",
+            "CANCELLED",
+            "WITHDRAWN",
+        ].includes(app.status);
+
+        if (!currentTerminal) {
+            steps.push({
+                label: "Awaiting Committee Decision",
+                reason: null,
+                state: "pending",
+            });
+        }
+        return steps;
+    }
+
+    const doneSubmitted = Boolean(app.submitted_at || app.created_at);
+    return [
+        {
+            label: `Submitted (${formatDate(app.submitted_at || app.created_at)})`,
+            reason: null,
+            state: doneSubmitted ? "done" : "pending",
         },
-    },
-    {
-        id: "APP-2025-0284",
-        product: "Development Loan",
-        amount: 250000,
-        term: "18 Months",
-        vehicle: "KDA 482B",
-        submittedDate: "10 Nov 2025",
-        status: "Approved",
-        badgeStyle:
-            "bg-[#DCFCE7] text-[#006D30] dark:bg-green-950/60 dark:text-green-300",
-        steps: [
-            { label: "Submitted (10 Nov 2025)", state: "done" },
-            { label: "Verified by SACCO Credit Team", state: "done" },
-            { label: "Approved & Disbursed (15 Nov 2025)", state: "done" },
-        ],
-        memberUpdateDate: "15 Nov 2025",
-        memberUpdateText:
-            "Your loan was approved and disbursed as facility LN-2025-0284. View your balance and schedule under Active Loans.",
-    },
-];
+        {
+            label: `Current Status: ${formatStatusLabel(app.status)}`,
+            reason: null,
+            state: ["APPROVED", "DISBURSED"].includes(app.status)
+                ? "done"
+                : ["REJECTED", "CANCELLED", "WITHDRAWN"].includes(app.status)
+                    ? "rejected"
+                    : "active",
+        },
+    ];
+}
 
 export default function MemberApplicationsPage() {
-    const [applications, setApplications] = useState(INITIAL_APPLICATIONS);
-    const [selectedId, setSelectedId] = useState("APP-2026-0891");
-    const [psvFile, setPsvFile] = useState(null);
-    const [uploadSuccess, setUploadSuccess] = useState(false);
+    const toast = useToast();
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [applications, setApplications] = useState([]);
+    const [selectedId, setSelectedId] = useState(null);
+
+    const fetchApplications = async () => {
+        setLoading(true);
+        setError("");
+        try {
+            const data = await apiRequest("/api/loans/me/applications");
+            const items = Array.isArray(data?.items) ? data.items : [];
+            setApplications(items);
+            if (items.length > 0) {
+                setSelectedId((prev) =>
+                    items.some((a) => a.loan_application_id === prev)
+                        ? prev
+                        : items[0].loan_application_id
+                );
+            } else {
+                setSelectedId(null);
+            }
+        } catch (err) {
+            const msg = err?.message || "Failed to load your loan applications.";
+            setError(msg);
+            toast.error("Load failed", msg);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchApplications();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const selected =
-        applications.find((app) => app.id === selectedId) || applications[0];
+        applications.find((app) => app.loan_application_id === selectedId) ||
+        applications[0] ||
+        null;
 
-    const handleSubmitExtraDoc = (appId) => {
-        if (!psvFile) return;
-        setApplications((prev) =>
-            prev.map((app) =>
-                app.id === appId
-                    ? {
-                        ...app,
-                        status: "Under Review",
-                        badgeStyle:
-                            "bg-[#E0F2FE] text-[#006399] dark:bg-sky-950/60 dark:text-sky-300",
-                        actionRequired: null,
-                        memberUpdateDate: "25 Dec 2026",
-                        memberUpdateText: `Thank you! We received "${psvFile.name}". Your application is back under review by the SACCO credit team.`,
-                        steps: [
-                            app.steps[0],
-                            { label: "Under Review by SACCO Credit Team", state: "active" },
-                            { label: "Awaiting Committee Decision", state: "pending" },
-                        ],
-                    }
-                    : app
-            )
-        );
-        setUploadSuccess(true);
-        setPsvFile(null);
-    };
+    const steps = selected ? buildProgressSteps(selected) : [];
 
     return (
         <MemberLayout title="My Applications">
@@ -120,7 +179,10 @@ export default function MemberApplicationsPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            <Link to="/member" className="hover:text-[#1D5BB8] dark:hover:text-blue-400">
+                            <Link
+                                to="/member"
+                                className="hover:text-[#1D5BB8] dark:hover:text-blue-400"
+                            >
                                 Home
                             </Link>{" "}
                             <span className="mx-1">›</span>
@@ -134,200 +196,270 @@ export default function MemberApplicationsPage() {
                             Track the progress of your submitted loan applications.
                         </p>
                     </div>
-                    <Link
-                        to="/member/loans/apply"
-                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#1D5BB8] hover:bg-[#004395] px-4 py-2.5 text-sm font-semibold text-white transition-colors"
-                    >
-                        <PlusCircle className="w-4 h-4" />
-                        New Application
-                    </Link>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={fetchApplications}
+                            disabled={loading}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 px-3 py-2.5 text-xs font-semibold text-[#0F294A] dark:text-white transition-colors"
+                        >
+                            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                            Refresh
+                        </button>
+                        <Link
+                            to="/member/loans/apply"
+                            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#1D5BB8] hover:bg-[#004395] px-4 py-2.5 text-sm font-semibold text-white transition-colors"
+                        >
+                            <PlusCircle className="w-4 h-4" />
+                            New Application
+                        </Link>
+                    </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                    {/* Submitted Applications List */}
-                    <div className="lg:col-span-5 space-y-3">
-                        <h2 className="text-sm font-semibold text-[#0F294A] dark:text-white">
-                            Submitted Applications ({applications.length})
-                        </h2>
+                {error && (
+                    <AlertBanner
+                        type="error"
+                        title="Could not load applications"
+                        message={error}
+                        dismissible
+                        onDismiss={() => setError("")}
+                    />
+                )}
 
-                        {applications.map((app) => {
-                            const isSelected = app.id === selected.id;
-                            return (
-                                <button
-                                    key={app.id}
-                                    type="button"
-                                    onClick={() => setSelectedId(app.id)}
-                                    className={`w-full text-left rounded-xl border p-4 transition-all ${isSelected
-                                            ? "border-[#1D5BB8] ring-2 ring-[#1D5BB8]/15 bg-white dark:bg-slate-900"
-                                            : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700"
-                                        }`}
-                                >
-                                    <div className="flex items-start justify-between gap-2">
-                                        <span className="text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">
-                                            {app.id}
-                                        </span>
-                                        <span
-                                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${app.badgeStyle}`}
-                                        >
-                                            {app.status}
-                                        </span>
-                                    </div>
-                                    <p className="mt-1.5 text-sm font-semibold text-[#0F294A] dark:text-white tabular-nums">
-                                        {app.product} · KSh {app.amount.toLocaleString()}
-                                    </p>
-                                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                                        Submitted {app.submittedDate} · Vehicle {app.vehicle}
-                                    </p>
-                                </button>
-                            );
-                        })}
+                {loading ? (
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
+                        <Loader2 className="w-6 h-6 animate-spin text-[#1D5BB8]" />
+                        <p className="text-sm">Loading your applications…</p>
                     </div>
+                ) : applications.length === 0 ? (
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center space-y-3">
+                        <FileText className="w-8 h-8 mx-auto text-slate-400" />
+                        <h2 className="text-base font-bold text-[#0F294A] dark:text-white">
+                            No loan applications yet
+                        </h2>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                            Once you submit a loan application, you can follow its status, guarantors, and official decision right here.
+                        </p>
+                        <Link
+                            to="/member/loans/apply"
+                            className="inline-flex items-center gap-2 rounded-lg bg-[#1D5BB8] hover:bg-[#004395] px-4 py-2.5 text-sm font-semibold text-white transition-colors"
+                        >
+                            <PlusCircle className="w-4 h-4" />
+                            Apply for a Loan
+                        </Link>
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        {/* Applications List */}
+                        <div className="lg:col-span-5 space-y-3">
+                            <h2 className="text-sm font-semibold text-[#0F294A] dark:text-white">
+                                Submitted Applications ({applications.length})
+                            </h2>
 
-                    {/* Application Details & Progress */}
-                    <div className="lg:col-span-7 space-y-4">
-                        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-4">
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                                <div>
-                                    <h2 className="text-base font-bold text-[#0F294A] dark:text-white">
-                                        {selected.id} — {selected.product}
-                                    </h2>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-                                        Requested: KSh {selected.amount.toLocaleString()} · {selected.term} ·
-                                        Vehicle {selected.vehicle}
-                                    </p>
-                                </div>
-                                <span
-                                    className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${selected.badgeStyle}`}
-                                >
-                                    {selected.status}
-                                </span>
-                            </div>
-
-                            <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
-                                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-3">
-                                    Application Progress
-                                </h3>
-                                <ol className="space-y-3">
-                                    {selected.steps.map((step, idx) => (
-                                        <li key={idx} className="flex items-center gap-2.5 text-sm">
-                                            {step.state === "done" && (
-                                                <CheckCircle2 className="w-4 h-4 shrink-0 text-[#006D30] dark:text-green-400" />
-                                            )}
-                                            {step.state === "active" && (
-                                                <Clock className="w-4 h-4 shrink-0 text-[#1D5BB8] dark:text-blue-400" />
-                                            )}
-                                            {step.state === "pending" && (
-                                                <Circle className="w-4 h-4 shrink-0 text-slate-300 dark:text-slate-600" />
-                                            )}
-                                            <span
-                                                className={
-                                                    step.state === "done"
-                                                        ? "font-medium text-[#006D30] dark:text-green-400"
-                                                        : step.state === "active"
-                                                            ? "font-semibold text-[#1D5BB8] dark:text-blue-400"
-                                                            : "text-slate-500 dark:text-slate-400"
-                                                }
-                                            >
-                                                {step.label}
+                            {applications.map((app) => {
+                                const isSelected =
+                                    app.loan_application_id === selected?.loan_application_id;
+                                return (
+                                    <button
+                                        key={app.loan_application_id}
+                                        type="button"
+                                        onClick={() => setSelectedId(app.loan_application_id)}
+                                        className={`w-full text-left rounded-xl border p-4 transition-all ${isSelected
+                                                ? "border-[#1D5BB8] ring-2 ring-[#1D5BB8]/15 bg-white dark:bg-slate-900"
+                                                : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700"
+                                            }`}
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <span className="text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">
+                                                {app.application_number}
                                             </span>
-                                        </li>
-                                    ))}
-                                </ol>
-                            </div>
-
-                            <div className="rounded-lg bg-[#F8FAFC] dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 p-3.5">
-                                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0F294A] dark:text-white mb-1">
-                                    <Info className="w-3.5 h-3.5 text-[#1D5BB8] dark:text-blue-400" />
-                                    Latest Member Update ({selected.memberUpdateDate})
-                                </div>
-                                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                                    {selected.memberUpdateText}
-                                </p>
-                            </div>
+                                            <span
+                                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${getStatusBadge(
+                                                    app.status
+                                                )}`}
+                                            >
+                                                {formatStatusLabel(app.status)}
+                                            </span>
+                                        </div>
+                                        <p className="mt-1.5 text-sm font-semibold text-[#0F294A] dark:text-white tabular-nums">
+                                            {app.product_name} · {formatKSh(app.requested_amount)}
+                                        </p>
+                                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                            Submitted {formatDate(app.submitted_at || app.created_at)} ·{" "}
+                                            {app.requested_term_months} months
+                                        </p>
+                                    </button>
+                                );
+                            })}
                         </div>
 
-                        {/* Action Required Upload Card */}
-                        {applications
-                            .filter((app) => app.actionRequired)
-                            .map((app) => (
-                                <div
-                                    key={app.id}
-                                    className="rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/25 p-5 space-y-3"
-                                >
-                                    <div className="flex items-start justify-between gap-2">
-                                        <div className="flex items-center gap-2">
-                                            <AlertCircle className="w-4 h-4 shrink-0 text-[#9B4500] dark:text-amber-400" />
-                                            <h3 className="text-sm font-bold text-[#0F294A] dark:text-white">
-                                                Action Required: {app.id}
-                                            </h3>
+                        {/* Application Details */}
+                        {selected && (
+                            <div className="lg:col-span-7 space-y-4">
+                                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-4">
+                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                        <div>
+                                            <h2 className="text-base font-bold text-[#0F294A] dark:text-white">
+                                                {selected.application_number} — {selected.product_name}
+                                            </h2>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+                                                Requested: {formatKSh(selected.requested_amount)} ·{" "}
+                                                {selected.requested_term_months} months ·{" "}
+                                                {selected.annual_interest_rate}% p.a. ·{" "}
+                                                {formatStatusLabel(selected.repayment_frequency)}
+                                            </p>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                                Purpose: {formatStatusLabel(selected.purpose_code)}
+                                                {selected.purpose_details
+                                                    ? ` — ${selected.purpose_details}`
+                                                    : ""}
+                                            </p>
                                         </div>
-                                        <span className="rounded-full bg-[#FEF3C7] dark:bg-amber-900/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#9B4500] dark:text-amber-300 whitespace-nowrap">
-                                            More Information Needed
+                                        <span
+                                            className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${getStatusBadge(
+                                                selected.status
+                                            )}`}
+                                        >
+                                            {formatStatusLabel(selected.status)}
                                         </span>
                                     </div>
 
-                                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                                        Please upload a clear copy of your renewed{" "}
-                                        <strong>{app.actionRequired.docLabel}</strong> for vehicle{" "}
-                                        <strong className="tabular-nums">{app.actionRequired.vehicle}</strong>.
-                                    </p>
+                                    {/* Status History Stepper */}
+                                    <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
+                                        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-3">
+                                            Application Progress
+                                        </h3>
+                                        <ol className="space-y-3">
+                                            {steps.map((step, idx) => (
+                                                <li
+                                                    key={idx}
+                                                    className="flex items-start gap-2.5 text-sm"
+                                                >
+                                                    {step.state === "done" && (
+                                                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#006D30] dark:text-green-400" />
+                                                    )}
+                                                    {step.state === "rejected" && (
+                                                        <XCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#BF0715] dark:text-red-400" />
+                                                    )}
+                                                    {step.state === "active" && (
+                                                        <Clock className="w-4 h-4 shrink-0 mt-0.5 text-[#1D5BB8] dark:text-blue-400" />
+                                                    )}
+                                                    {step.state === "pending" && (
+                                                        <Circle className="w-4 h-4 shrink-0 mt-0.5 text-slate-300 dark:text-slate-600" />
+                                                    )}
+                                                    <div>
+                                                        <span
+                                                            className={
+                                                                step.state === "done"
+                                                                    ? "font-medium text-[#006D30] dark:text-green-400"
+                                                                    : step.state === "rejected"
+                                                                        ? "font-medium text-[#BF0715] dark:text-red-400"
+                                                                        : step.state === "active"
+                                                                            ? "font-semibold text-[#1D5BB8] dark:text-blue-400"
+                                                                            : "text-slate-500 dark:text-slate-400"
+                                                            }
+                                                        >
+                                                            {step.label}
+                                                        </span>
+                                                        {step.reason && (
+                                                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                                                {step.reason}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                </li>
+                                            ))}
+                                        </ol>
+                                    </div>
 
-                                    {psvFile ? (
-                                        <div className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2">
-                                            <div className="flex items-center gap-2 min-w-0">
-                                                <Paperclip className="w-3.5 h-3.5 shrink-0 text-[#1D5BB8]" />
-                                                <span className="text-xs font-medium text-[#0F294A] dark:text-white truncate">
-                                                    {psvFile.name}
+                                    {/* Guarantors */}
+                                    <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
+                                        <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-2.5">
+                                            <Users className="w-3.5 h-3.5 text-[#1D5BB8]" />
+                                            Guarantors ({selected.guarantors?.length || 0})
+                                        </h3>
+                                        {selected.guarantors && selected.guarantors.length > 0 ? (
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                                {selected.guarantors.map((g) => (
+                                                    <div
+                                                        key={g.id}
+                                                        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/40 px-3 py-2.5"
+                                                    >
+                                                        <div className="flex items-start justify-between gap-2">
+                                                            <div className="min-w-0">
+                                                                <p className="text-xs font-semibold text-[#0F294A] dark:text-white truncate">
+                                                                    {g.full_name}
+                                                                </p>
+                                                                <p className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                                                                    {g.member_number}
+                                                                    {g.guarantee_amount
+                                                                        ? ` · ${formatKSh(
+                                                                            g.guarantee_amount
+                                                                        )}`
+                                                                        : ""}
+                                                                </p>
+                                                            </div>
+                                                            <span className="rounded-full bg-slate-200/80 dark:bg-slate-700 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                                                                {formatStatusLabel(g.status)}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                                                No guarantors listed for this application.
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    {/* Official Member-Safe Decision */}
+                                    {selected.decision ? (
+                                        <div className="rounded-lg bg-[#F8FAFC] dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 p-3.5 space-y-1.5">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0F294A] dark:text-white">
+                                                    <Info className="w-3.5 h-3.5 text-[#1D5BB8] dark:text-blue-400" />
+                                                    Official Decision (
+                                                    {formatDate(selected.decision.recorded_at)})
+                                                </div>
+                                                <span
+                                                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${getStatusBadge(
+                                                        selected.decision.outcome
+                                                    )}`}
+                                                >
+                                                    {formatStatusLabel(selected.decision.outcome)}
                                                 </span>
                                             </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => setPsvFile(null)}
-                                                className="p-1 text-slate-400 hover:text-[#BF0715]"
-                                                aria-label="Remove file"
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </button>
+                                            {selected.decision.approved_amount != null && (
+                                                <p className="text-xs text-[#0F294A] dark:text-slate-200 tabular-nums">
+                                                    Approved:{" "}
+                                                    <strong>
+                                                        {formatKSh(selected.decision.approved_amount)}
+                                                    </strong>{" "}
+                                                    over{" "}
+                                                    <strong>
+                                                        {selected.decision.approved_term_months} months
+                                                    </strong>
+                                                </p>
+                                            )}
+                                            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                                {selected.decision.member_explanation ||
+                                                    "No additional member message recorded."}
+                                            </p>
                                         </div>
                                     ) : (
-                                        <div className="flex items-center gap-3">
-                                            <label className="inline-flex items-center gap-1.5 cursor-pointer rounded-lg bg-[#E6F0FA] dark:bg-blue-950/60 px-3 py-2 text-xs font-semibold text-[#002E6A] dark:text-blue-300 hover:bg-[#d5e6f8] transition-colors">
-                                                <FileUp className="w-3.5 h-3.5" />
-                                                Choose File
-                                                <input
-                                                    type="file"
-                                                    accept=".pdf,.jpg,.jpeg,.png"
-                                                    className="sr-only"
-                                                    onChange={(e) => setPsvFile(e.target.files?.[0] || null)}
-                                                />
-                                            </label>
-                                            <span className="text-xs text-slate-500 dark:text-slate-400">
-                                                No file chosen
-                                            </span>
+                                        <div className="rounded-lg bg-[#F8FAFC] dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 p-3.5 text-xs text-slate-600 dark:text-slate-300 flex items-start gap-2">
+                                            <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#1D5BB8] dark:text-blue-400" />
+                                            <p>
+                                                Your application is awaiting review. When the SACCO records an official decision, the member-facing summary will appear here.
+                                            </p>
                                         </div>
                                     )}
-
-                                    <button
-                                        type="button"
-                                        disabled={!psvFile}
-                                        onClick={() => handleSubmitExtraDoc(app.id)}
-                                        className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#1D5BB8] hover:bg-[#004395] disabled:bg-slate-300 dark:disabled:bg-slate-700 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-semibold text-white transition-colors"
-                                    >
-                                        <Upload className="w-4 h-4" />
-                                        Submit Document
-                                    </button>
                                 </div>
-                            ))}
-
-                        {uploadSuccess && (
-                            <div className="flex items-center gap-2 rounded-xl border border-green-200 dark:border-green-900/50 bg-green-50 dark:bg-green-950/40 px-4 py-3 text-xs text-[#006D30] dark:text-green-300">
-                                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                                Document submitted successfully. Your application status is now{" "}
-                                <strong>Under Review</strong>.
                             </div>
                         )}
                     </div>
-                </div>
+                )}
             </div>
         </MemberLayout>
     );

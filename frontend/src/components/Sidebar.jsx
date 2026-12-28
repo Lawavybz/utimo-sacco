@@ -2,14 +2,18 @@ import { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { ChevronDown, LogOut, Shield, X } from "lucide-react";
 import { ADMIN_NAV_GROUPS } from "../config/adminNav";
+import { getDisplayUser, logoutSession } from "../api/client";
+import { useToast } from "../context/ToastContext";
 
-export default function Sidebar({
-    isOpen,
-    onClose,
-    user = { name: "Beatrice Njeri", role: "Administrator", initials: "BN" },
-}) {
+export default function Sidebar({ isOpen, onClose, user }) {
     const location = useLocation();
     const navigate = useNavigate();
+    const toast = useToast();
+    const [loggingOut, setLoggingOut] = useState(false);
+
+    const activeUser =
+        user ||
+        getDisplayUser({ name: "Administrator", role: "Staff", initials: "AD" });
 
     // Auto-open the accordion group containing the active route
     const getActiveGroupId = (pathname) => {
@@ -38,8 +42,12 @@ export default function Sidebar({
         setOpenGroupId((prev) => (prev === id ? null : id));
     };
 
-    const handleLogout = () => {
-        navigate("/staff-login");
+    const handleLogout = async () => {
+        if (loggingOut) return;
+        setLoggingOut(true);
+        const redirectTo = await logoutSession();
+        toast.info("Signed Out", "Your session has been ended safely.");
+        navigate(redirectTo || "/staff-login", { replace: true });
     };
 
     const handleNavClick = () => {
@@ -61,8 +69,8 @@ export default function Sidebar({
             {/* Sidebar Drawer / Rail */}
             <aside
                 className={`fixed top-0 left-0 z-50 flex h-screen flex-col bg-[#0F294A] text-[#EBF1FF] transition-all duration-300 ease-in-out lg:static lg:z-30 ${isOpen
-                        ? "w-68 translate-x-0"
-                        : "w-68 -translate-x-full lg:w-0 lg:translate-x-0 lg:overflow-hidden"
+                    ? "w-68 translate-x-0"
+                    : "w-68 -translate-x-full lg:w-0 lg:translate-x-0 lg:overflow-hidden"
                     }`}
             >
                 {/* SECTION 1: Header with Logo + Mobile X Close */}
@@ -130,8 +138,8 @@ export default function Sidebar({
                                             {group.badge > 0 && (
                                                 <span
                                                     className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold ${isActive
-                                                            ? "bg-[#1D5BB8] text-white"
-                                                            : "bg-[#1D5BB8]/25 text-[#EBF1FF]"
+                                                        ? "bg-[#1D5BB8] text-white"
+                                                        : "bg-[#1D5BB8]/25 text-[#EBF1FF]"
                                                         }`}
                                                 >
                                                     {group.badge}
@@ -158,8 +166,8 @@ export default function Sidebar({
                                     onClick={() => toggleGroup(group.id)}
                                     aria-expanded={isExpanded}
                                     className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${hasActiveChild
-                                            ? "bg-[#183152] text-white"
-                                            : "text-[#EBF1FF] hover:bg-[#183152]"
+                                        ? "bg-[#183152] text-white"
+                                        : "text-[#EBF1FF] hover:bg-[#183152]"
                                         }`}
                                 >
                                     <span className="flex min-w-0 items-center gap-3">
@@ -186,8 +194,8 @@ export default function Sidebar({
                                 {/* Submenu items */}
                                 <div
                                     className={`grid transition-all duration-200 ease-in-out ${isExpanded
-                                            ? "grid-rows-[1fr] opacity-100"
-                                            : "grid-rows-[0fr] opacity-0"
+                                        ? "grid-rows-[1fr] opacity-100"
+                                        : "grid-rows-[0fr] opacity-0"
                                         }`}
                                 >
                                     <div className="overflow-hidden">
@@ -211,8 +219,8 @@ export default function Sidebar({
                                                                 {item.badge > 0 && (
                                                                     <span
                                                                         className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${isActive
-                                                                                ? "bg-[#1D5BB8] text-white"
-                                                                                : "bg-white/10 text-[#EBF1FF]"
+                                                                            ? "bg-[#1D5BB8] text-white"
+                                                                            : "bg-white/10 text-[#EBF1FF]"
                                                                             }`}
                                                                     >
                                                                         {item.badge}
@@ -236,22 +244,23 @@ export default function Sidebar({
                     <div className="flex items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-3">
                             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1D5BB8] text-sm font-semibold text-white ring-2 ring-white/15">
-                                {user.initials}
+                                {activeUser.initials}
                             </div>
                             <div className="min-w-0 leading-tight">
                                 <p className="truncate text-sm font-semibold text-white">
-                                    {user.name}
+                                    {activeUser.name}
                                 </p>
-                                <p className="truncate text-xs text-[#95ACD4]">{user.role}</p>
+                                <p className="truncate text-xs text-[#95ACD4]">{activeUser.role}</p>
                             </div>
                         </div>
 
                         <button
                             type="button"
                             onClick={handleLogout}
+                            disabled={loggingOut}
                             title="Log out"
                             aria-label="Log out"
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#95ACD4] transition-colors hover:bg-[#BF0715]/20 hover:text-[#FEE2E2]"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#95ACD4] transition-colors hover:bg-[#BF0715]/20 hover:text-[#FEE2E2] disabled:opacity-50"
                         >
                             <LogOut className="h-[18px] w-[18px]" />
                         </button>

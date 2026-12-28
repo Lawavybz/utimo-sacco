@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-    AlertCircle,
     ArrowRight,
     Eye,
     EyeOff,
@@ -12,9 +11,14 @@ import {
     Mail,
 } from "lucide-react";
 import AuthBrandPanel from "../../components/AuthBrandPanel";
+import AlertBanner from "../../components/alerts/AlertBanner";
+import { useToast } from "../../context/ToastContext";
+import { apiRequest, saveSession } from "../../api/client";
 
 export default function StaffLoginPage() {
     const navigate = useNavigate();
+    const toast = useToast();
+
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [showPwd, setShowPwd] = useState(false);
@@ -22,29 +26,56 @@ export default function StaffLoginPage() {
     const [error, setError] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         if (isSubmitting) return;
 
-        if (!email.includes("@")) {
-            return setError("Enter a valid work email address.");
+        const trimmedEmail = email.trim().toLowerCase();
+        if (!trimmedEmail.includes("@")) {
+            const msg = "Enter a valid work email address.";
+            setError(msg);
+            toast.warning("Invalid Email", msg);
+            return;
         }
         if (password.length < 4) {
-            return setError("Please enter your password.");
+            const msg = "Please enter your password.";
+            setError(msg);
+            toast.warning("Password Required", msg);
+            return;
         }
 
         setError("");
         setIsSubmitting(true);
 
-        // Temporary demo redirect until FastAPI JWT auth is wired
-        setTimeout(() => {
-            navigate("/admin");
-        }, 1200);
+        try {
+            const data = await apiRequest("/api/auth/staff/login", {
+                method: "POST",
+                body: JSON.stringify({
+                    email: trimmedEmail,
+                    password,
+                }),
+            });
+
+            saveSession(data.access_token, data.user);
+            toast.success(
+                "Signed In",
+                `Welcome back, ${data.user?.display_name || "Staff Member"}.`
+            );
+            navigate(data.redirect_path || "/admin", { replace: true });
+        } catch (err) {
+            const msg =
+                err.message ||
+                "Unable to sign in. Check your work email and password.";
+            setError(msg);
+            toast.error("Sign-in Failed", msg);
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (
         <div className="min-h-screen bg-white p-3 sm:p-4 flex items-center justify-center">
-           <div className="w-full lg:min-h-[calc(100vh-2rem)] grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+            <div className="w-full lg:min-h-[calc(100vh-2rem)] grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
                 {/* Left Brand Panel (hidden on mobile & tablet) */}
                 <AuthBrandPanel
                     variant="staff"
@@ -81,9 +112,14 @@ export default function StaffLoginPage() {
                         </div>
 
                         {error && (
-                            <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-[#93000B]">
-                                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#BF0715]" />
-                                <span>{error}</span>
+                            <div className="mb-4">
+                                <AlertBanner
+                                    type="error"
+                                    title="Unable to Sign In"
+                                    message={error}
+                                    dismissible
+                                    onDismiss={() => setError("")}
+                                />
                             </div>
                         )}
 

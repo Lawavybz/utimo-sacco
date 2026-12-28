@@ -25,6 +25,7 @@ export const MEMBER_NAV_GROUPS = [
             { label: "Apply for a Loan", path: "/member/loans/apply" },
             { label: "My Applications", path: "/member/loans/applications", badge: 1 },
             { label: "Active Loans", path: "/member/loans/active" },
+            { label: "Requests", path: "/member/loans/requests" },
         ],
     },
     {

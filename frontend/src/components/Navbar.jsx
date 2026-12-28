@@ -9,6 +9,7 @@ import {
     SlidersHorizontal,
     Sun,
 } from "lucide-react";
+import { getDisplayUser } from "../api/client";
 
 export default function Navbar({
     title,
@@ -16,12 +17,13 @@ export default function Navbar({
     onToggleSidebar,
     isDark,
     onToggleTheme,
-    user = { name: "Beatrice Njeri", initials: "BN" },
+    user,
     notificationCount = 6,
     onSearch,
     profilePath = "/admin/profile",
     notificationsPath = "/admin/notifications",
 }) {
+    const activeUser = user || getDisplayUser();
     const [searchFocused, setSearchFocused] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -130,11 +132,11 @@ export default function Navbar({
                     {/* Initials-Only Avatar Circle (no name/role next to it) */}
                     <Link
                         to={profilePath}
-                        title={user.name}
+                        title={activeUser.name}
                         aria-label="View Profile"
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0F294A] text-xs font-bold text-white hover:bg-[#1D5BB8] dark:bg-[#1D5BB8] dark:hover:bg-[#004395] transition-colors cursor-pointer"
                     >
-                        {user.initials}
+                        {activeUser.initials}
                     </Link>
                 </div>
 
@@ -201,12 +203,12 @@ export default function Navbar({
 
                                 <Link
                                     to={profilePath}
-                                    title={user.name}
+                                    title={activeUser.name}
                                     aria-label="View Profile"
                                     onClick={() => setMobileMenuOpen(false)}
                                     className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0F294A] text-xs font-semibold text-white hover:bg-[#1D5BB8] dark:bg-[#1D5BB8] dark:hover:bg-[#004395] transition-colors"
                                 >
-                                    {user.initials}
+                                    {activeUser.initials}
                                 </Link>
                             </div>
                         </div>

@@ -1,198 +1,184 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Bus, Calendar, Eye, Printer } from "lucide-react";
+import { Bus, Calendar, Eye, FileText, Loader2, Printer } from "lucide-react";
 import MemberLayout from "../../components/MemberLayout";
+import AlertBanner from "../../components/alerts/AlertBanner";
+import { apiRequest, getStoredUser } from "../../api/client";
 
-const STATEMENT_DATA = {
-    savings: {
-        label: "Savings Account Statement",
-        openingBalance: 412500,
-        totalCredits: 72700,
-        totalDebits: 0,
-        closingBalance: 485200,
-        closingLabel: "Closing Balance",
-        rows: [
-            {
-                date: "23 Dec 2026",
-                ref: "SAV-2026-4418",
-                description: "Daily Contribution — KDA 482B (Route 105 Check-off)",
-                credit: 2500,
-                debit: 0,
-            },
-            {
-                date: "22 Dec 2026",
-                ref: "SAV-2026-4382",
-                description: "Daily Contribution — M-Pesa Paybill",
-                credit: 2000,
-                debit: 0,
-            },
-            {
-                date: "19 Dec 2026",
-                ref: "SAV-2026-4310",
-                description: "Daily Contribution — Route 105 Check-off",
-                credit: 1500,
-                debit: 0,
-            },
-            {
-                date: "15 Dec 2026",
-                ref: "SAV-2026-4205",
-                description: "Weekly Top-Up — Bank Standing Order",
-                credit: 10000,
-                debit: 0,
-            },
-            {
-                date: "01 Dec 2026",
-                ref: "SAV-2026-3991",
-                description: "Monthly Route Settlement Deposit",
-                credit: 18000,
-                debit: 0,
-            },
-        ],
-    },
-    shares: {
-        label: "Share Capital Statement",
-        openingBalance: 110000,
-        totalCredits: 10000,
-        totalDebits: 0,
-        closingBalance: 120000,
-        closingLabel: "Total Share Capital",
-        rows: [
-            {
-                date: "15 Dec 2026",
-                ref: "SHR-2026-1042",
-                description: "Share Purchase — 100 Shares @ KSh 100",
-                credit: 10000,
-                debit: 0,
-            },
-            {
-                date: "01 Oct 2026",
-                ref: "SHR-2026-0814",
-                description: "Opening Share Balance (1,100 Shares @ KSh 100)",
-                credit: 0,
-                debit: 0,
-            },
-        ],
-    },
-    loan: {
-        label: "Loan Statement (LN-2025-0284)",
-        openingBalance: 171800,
-        totalCredits: 29000,
-        totalDebits: 0,
-        closingBalance: 142800,
-        closingLabel: "Outstanding Balance",
-        rows: [
-            {
-                date: "05 Dec 2026",
-                ref: "RPY-2026-1194",
-                description: "Installment #8 — M-Pesa Paybill",
-                credit: 14500,
-                debit: 0,
-            },
-            {
-                date: "05 Nov 2026",
-                ref: "RPY-2026-1028",
-                description: "Installment #7 — Route 105 Check-off",
-                credit: 14500,
-                debit: 0,
-            },
-            {
-                date: "05 Oct 2026",
-                ref: "RPY-2026-0881",
-                description: "Installment #6 — M-Pesa Paybill",
-                credit: 14500,
-                debit: 0,
-            },
-        ],
-    },
-};
+const STATEMENT_OPTIONS = [
+    { value: "ALL", label: "All Posted Transactions Statement" },
+    { value: "CONTRIBUTION", label: "Daily Contributions Statement" },
+    { value: "SHARE_PURCHASE", label: "Share Capital Purchases Statement" },
+    { value: "LOAN_REPAYMENT", label: "Loan Repayments Statement" },
+    { value: "WITHDRAWAL", label: "Withdrawals Statement" },
+];
+
+const INFLOW_TYPES = new Set(["CONTRIBUTION", "SHARE_PURCHASE", "DIVIDEND"]);
 
 function formatDisplayDate(isoDate) {
-    if (!isoDate) return "";
-    const [y, m, d] = isoDate.split("-");
-    const months = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    return `${d} ${months[Number(m) - 1] || ""} ${y}`;
+    if (!isoDate) return "—";
+    const d = new Date(isoDate);
+    if (Number.isNaN(d.getTime())) return isoDate;
+    return d.toLocaleDateString("en-KE", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+    });
+}
+
+function humanize(val) {
+    if (!val) return "—";
+    return String(val)
+        .toLowerCase()
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 export default function MemberStatementsPage() {
-    const [statementType, setStatementType] = useState("savings");
-    const [fromDate, setFromDate] = useState("2026-10-01");
-    const [toDate, setToDate] = useState("2026-12-25");
-    const [activePreview, setActivePreview] = useState({
-        type: "savings",
-        from: "2026-10-01",
-        to: "2026-12-25",
+    const storedUser = getStoredUser();
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 86400000)
+        .toISOString()
+        .slice(0, 10);
+
+    const [statementType, setStatementType] = useState("ALL");
+    const [fromDate, setFromDate] = useState(ninetyDaysAgo);
+    const [toDate, setToDate] = useState(todayIso);
+    const [rows, setRows] = useState([]);
+    const [totalCount, setTotalCount] = useState(0);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [activeMeta, setActiveMeta] = useState({
+        type: "ALL",
+        from: ninetyDaysAgo,
+        to: todayIso,
+        generatedAt: todayIso,
     });
 
-    const current = STATEMENT_DATA[activePreview.type] || STATEMENT_DATA.savings;
+    const fetchStatement = async (type, from, to) => {
+        setLoading(true);
+        setError("");
+        try {
+            const params = new URLSearchParams({ limit: "200", offset: "0" });
+            if (from) params.set("from_date", from);
+            if (to) params.set("to_date", to);
+            if (type && type !== "ALL") params.set("transaction_type", type);
+
+            const res = await apiRequest(`/api/members/me/statements?${params.toString()}`);
+            setRows(res.items || []);
+            setTotalCount(res.total ?? (res.items || []).length);
+            setActiveMeta({
+                type,
+                from,
+                to,
+                generatedAt: new Date().toISOString().slice(0, 10),
+            });
+        } catch (err) {
+            setError(err.message || "Could not load statement records.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchStatement("ALL", ninetyDaysAgo, todayIso);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const handlePreview = (e) => {
         e.preventDefault();
-        setActivePreview({
-            type: statementType,
-            from: fromDate,
-            to: toDate,
-        });
+        fetchStatement(statementType, fromDate, toDate);
     };
 
+    const totals = useMemo(() => {
+        let credits = 0;
+        let debits = 0;
+        rows.forEach((r) => {
+            const amt = Number(r.amount || 0);
+            if (INFLOW_TYPES.has(r.transaction_type)) {
+                credits += amt;
+            } else {
+                debits += amt;
+            }
+        });
+        return {
+            credits,
+            debits,
+            net: credits - debits,
+        };
+    }, [rows]);
+
+    const currentLabel =
+        STATEMENT_OPTIONS.find((o) => o.value === activeMeta.type)?.label ||
+        "Posted Transactions Statement";
+
     return (
-        <MemberLayout title="Statements">
-            <div className="space-y-5 max-w-4xl">
-                {/* Breadcrumb */}
-                <p className="text-xs text-slate-500 dark:text-slate-400 print:hidden">
-                    <Link to="/member" className="hover:text-[#1D5BB8] dark:hover:text-blue-400">
-                        Home
-                    </Link>{" "}
-                    <span className="mx-1">›</span>
-                    <span className="font-semibold text-[#0F294A] dark:text-white">Statements</span>
-                </p>
+        <MemberLayout
+            title="Statements"
+            icon={FileText}
+            breadcrumbs={[
+                { label: "Home", path: "/member" },
+                { label: "Statements" },
+            ]}
+            subtitle="Read-only printable statements generated from posted ledger records"
+        >
+            <div className="max-w-4xl space-y-5">
+                {error && (
+                    <AlertBanner
+                        type="error"
+                        title="Statement Error"
+                        message={error}
+                        dismissible
+                        onDismiss={() => setError("")}
+                    />
+                )}
 
                 {/* Filter Controls */}
                 <form
                     onSubmit={handlePreview}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-xs space-y-4 print:hidden"
+                    className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900 print:hidden"
                 >
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <div className="sm:col-span-1">
-                            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
+                            <label className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300">
                                 Statement Type
                             </label>
                             <select
                                 value={statementType}
                                 onChange={(e) => setStatementType(e.target.value)}
-                                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm text-[#0F294A] dark:text-white focus:border-[#1D5BB8] focus:outline-none focus:ring-2 focus:ring-[#1D5BB8]/20"
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-[#0F294A] focus:border-[#1D5BB8] focus:outline-none focus:ring-2 focus:ring-[#1D5BB8]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                             >
-                                <option value="savings">Savings Account Statement</option>
-                                <option value="shares">Share Capital Statement</option>
-                                <option value="loan">Loan Statement (LN-2025-0284)</option>
+                                {STATEMENT_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                        {opt.label}
+                                    </option>
+                                ))}
                             </select>
                         </div>
 
                         <div>
-                            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                                <Calendar className="h-3.5 w-3.5 text-slate-400" />
                                 From Date
                             </label>
                             <input
                                 type="date"
                                 value={fromDate}
                                 onChange={(e) => setFromDate(e.target.value)}
-                                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm text-[#0F294A] dark:text-white focus:border-[#1D5BB8] focus:outline-none focus:ring-2 focus:ring-[#1D5BB8]/20"
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-[#0F294A] focus:border-[#1D5BB8] focus:outline-none focus:ring-2 focus:ring-[#1D5BB8]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                             />
                         </div>
 
                         <div>
-                            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                                <Calendar className="h-3.5 w-3.5 text-slate-400" />
                                 To Date
                             </label>
                             <input
                                 type="date"
                                 value={toDate}
                                 onChange={(e) => setToDate(e.target.value)}
-                                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm text-[#0F294A] dark:text-white focus:border-[#1D5BB8] focus:outline-none focus:ring-2 focus:ring-[#1D5BB8]/20"
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-[#0F294A] focus:border-[#1D5BB8] focus:outline-none focus:ring-2 focus:ring-[#1D5BB8]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                             />
                         </div>
                     </div>
@@ -200,92 +186,99 @@ export default function MemberStatementsPage() {
                     <div className="flex flex-wrap gap-2.5">
                         <button
                             type="submit"
-                            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-lg bg-[#1D5BB8] hover:bg-[#004395] px-5 py-2.5 text-sm font-semibold text-white transition-colors"
+                            disabled={loading}
+                            className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#1D5BB8] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#004395] disabled:opacity-50 sm:flex-none"
                         >
-                            <Eye className="w-4 h-4" />
+                            {loading ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                                <Eye className="h-4 w-4" />
+                            )}
                             Preview
                         </button>
                         <button
                             type="button"
                             onClick={() => window.print()}
-                            className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 px-4 py-2.5 text-sm font-semibold text-[#0F294A] dark:text-white transition-colors"
+                            className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[#0F294A] transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800"
                         >
-                            <Printer className="w-4 h-4" />
+                            <Printer className="h-4 w-4" />
                             Print
                         </button>
                     </div>
                 </form>
 
                 {/* Printable Statement Preview Card */}
-                <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-xs space-y-5">
+                <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
                     {/* Header */}
-                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+                    <div className="flex flex-col gap-4 border-b border-slate-100 pb-4 sm:flex-row sm:items-start sm:justify-between dark:border-slate-800">
                         <div className="flex items-start gap-3">
                             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0F294A] text-white">
-                                <Bus className="w-5 h-5" />
+                                <Bus className="h-5 w-5" />
                             </div>
                             <div>
                                 <h2 className="text-base font-bold text-[#0F294A] dark:text-white">
                                     Utimo Matatu SACCO Ltd.
                                 </h2>
                                 <p className="text-xs font-semibold text-[#1D5BB8] dark:text-blue-400">
-                                    {current.label}
+                                    {currentLabel}
                                 </p>
-                                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                                    Member: Grace Wanjiku Mwangi (UTM-01042)
+                                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                                    Member: {storedUser?.display_name || "Member"}
+                                    {storedUser?.member_number ? ` (${storedUser.member_number})` : ""}
                                 </p>
                             </div>
                         </div>
 
-                        <div className="text-xs text-slate-600 dark:text-slate-300 space-y-0.5 sm:text-right">
+                        <div className="space-y-0.5 text-xs text-slate-600 sm:text-right dark:text-slate-300">
                             <p>
-                                <strong>Period:</strong> {formatDisplayDate(activePreview.from)} –{" "}
-                                {formatDisplayDate(activePreview.to)}
+                                <strong>Period:</strong> {formatDisplayDate(activeMeta.from)} –{" "}
+                                {formatDisplayDate(activeMeta.to)}
                             </p>
                             <p>
-                                <strong>Currency:</strong> Kenya Shillings (KSh)
+                                <strong>Scope:</strong> Posted Records Only
                             </p>
                             <p>
-                                <strong>Generated:</strong> 25 Dec 2026
+                                <strong>Currency:</strong> KES &middot; <strong>As of:</strong>{" "}
+                                {formatDisplayDate(activeMeta.generatedAt)}
                             </p>
                         </div>
                     </div>
 
                     {/* Summary KPI Grid */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/50 p-3.5">
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                        <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
                             <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                Opening Balance
+                                Posted Entries
                             </p>
                             <p className="mt-1 text-base font-bold tabular-nums text-[#0F294A] dark:text-white">
-                                KSh {current.openingBalance.toLocaleString()}
+                                {totalCount}
                             </p>
                         </div>
 
-                        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/50 p-3.5">
+                        <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
                             <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                                 Total Credits
                             </p>
                             <p className="mt-1 text-base font-bold tabular-nums text-[#006D30] dark:text-green-400">
-                                KSh {current.totalCredits.toLocaleString()}
+                                KSh {totals.credits.toLocaleString("en-KE")}
                             </p>
                         </div>
 
-                        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/50 p-3.5">
+                        <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
                             <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                Total Debits
+                                Total Debits / Repayments
                             </p>
                             <p className="mt-1 text-base font-bold tabular-nums text-[#0F294A] dark:text-white">
-                                KSh {current.totalDebits.toLocaleString()}
+                                KSh {totals.debits.toLocaleString("en-KE")}
                             </p>
                         </div>
 
-                        <div className="rounded-xl border border-[#1D5BB8]/30 bg-[#E6F0FA] dark:bg-blue-950/40 p-3.5">
+                        <div className="rounded-xl border border-[#1D5BB8]/30 bg-[#E6F0FA] p-3.5 dark:bg-blue-950/40">
                             <p className="text-[11px] font-semibold text-[#002E6A] dark:text-blue-300">
-                                {current.closingLabel}
+                                Net Period Movement
                             </p>
                             <p className="mt-1 text-base font-bold tabular-nums text-[#0F294A] dark:text-white">
-                                KSh {current.closingBalance.toLocaleString()}
+                                KSh {totals.net.toLocaleString("en-KE")}
                             </p>
                         </div>
                     </div>
@@ -293,49 +286,71 @@ export default function MemberStatementsPage() {
                     {/* Statement Ledger Table */}
                     <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
                         <table className="w-full min-w-[560px] text-left text-xs">
-                            <thead className="bg-[#F8FAFC] dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                            <thead className="bg-[#F8FAFC] uppercase tracking-wide text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
                                 <tr>
                                     <th className="px-4 py-3 font-semibold">Date</th>
                                     <th className="px-4 py-3 font-semibold">Reference</th>
                                     <th className="px-4 py-3 font-semibold">Description</th>
-                                    <th className="px-4 py-3 font-semibold text-right">Credit (KSh)</th>
-                                    <th className="px-4 py-3 font-semibold text-right">Debit (KSh)</th>
+                                    <th className="px-4 py-3 text-right font-semibold">Credit (KSh)</th>
+                                    <th className="px-4 py-3 text-right font-semibold">Debit (KSh)</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                {current.rows.map((row) => (
-                                    <tr
-                                        key={row.ref}
-                                        className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors"
-                                    >
-                                        <td className="px-4 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
-                                            {row.date}
-                                        </td>
-                                        <td className="px-4 py-3 whitespace-nowrap font-semibold tabular-nums text-[#0F294A] dark:text-white">
-                                            {row.ref}
-                                        </td>
-                                        <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
-                                            {row.description}
-                                        </td>
-                                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#006D30] dark:text-green-400">
-                                            {row.credit > 0 ? row.credit.toLocaleString() : "—"}
-                                        </td>
-                                        <td className="px-4 py-3 text-right tabular-nums text-slate-600 dark:text-slate-300">
-                                            {row.debit > 0 ? row.debit.toLocaleString() : "—"}
+                                {loading ? (
+                                    <tr>
+                                        <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                                            Loading statement records...
                                         </td>
                                     </tr>
-                                ))}
+                                ) : rows.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={5} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
+                                            No posted transactions found for this period and filter.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    rows.map((row) => {
+                                        const isCredit = INFLOW_TYPES.has(row.transaction_type);
+                                        const amt = Number(row.amount || 0);
+                                        return (
+                                            <tr
+                                                key={row.financial_transaction_id}
+                                                className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/30"
+                                            >
+                                                <td className="whitespace-nowrap px-4 py-3 text-slate-600 dark:text-slate-300">
+                                                    {formatDisplayDate(row.transaction_date)}
+                                                </td>
+                                                <td className="whitespace-nowrap px-4 py-3 font-semibold tabular-nums text-[#0F294A] dark:text-white">
+                                                    {row.transaction_number}
+                                                </td>
+                                                <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
+                                                    {row.description || humanize(row.transaction_type)}
+                                                    {row.vehicle_registration
+                                                        ? ` · ${row.vehicle_registration}`
+                                                        : ""}
+                                                </td>
+                                                <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#006D30] dark:text-green-400">
+                                                    {isCredit ? amt.toLocaleString("en-KE") : "—"}
+                                                </td>
+                                                <td className="px-4 py-3 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                                                    {!isCredit ? amt.toLocaleString("en-KE") : "—"}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
+                                )}
                             </tbody>
                         </table>
                     </div>
 
                     {/* Read-only Disclaimer Footer */}
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed pt-2 border-t border-slate-100 dark:border-slate-800">
-                        This statement reflects recorded transactions posted as of 25 Dec 2026. For
-                        missing or disputed entries, please{" "}
+                    <p className="border-t border-slate-100 pt-2 text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                        This statement reflects posted transactions as of{" "}
+                        {formatDisplayDate(activeMeta.generatedAt)}. For missing or disputed
+                        entries, please{" "}
                         <Link
                             to="/member/help"
-                            className="font-semibold text-[#1D5BB8] dark:text-blue-400 hover:underline print:text-inherit"
+                            className="font-semibold text-[#1D5BB8] hover:underline dark:text-blue-400 print:text-inherit"
                         >
                             contact SACCO support
                         </Link>

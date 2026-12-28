@@ -1,0 +1,91 @@
+{
+  "model_name": "utimo_default_pd",
+  "model_version": "Utimo-PD-v1.0.0",
+  "algorithm_name": "LogisticRegression",
+  "feature_schema_version": "fs-v1.0",
+  "training_data_version": "utimo-synth-v1.0",
+  "target_definition": "is_defaulted = 1 if loan reached 60+ days past due",
+  "default_threshold": 0.35,
+  "risk_tiers": {
+    "LOW_MAX": 0.12,
+    "MEDIUM_MAX": 0.25
+  },
+  "baseline_probability": 0.3142,
+  "feature_columns": [
+    "tenure_months",
+    "savings_balance",
+    "share_capital",
+    "monthly_contribution_avg",
+    "missed_contribution_days_90d",
+    "vehicle_count",
+    "active_loans_count",
+    "existing_loan_balance",
+    "current_arrears_amount",
+    "max_days_past_due_history",
+    "requested_amount",
+    "requested_term_months",
+    "declared_monthly_income",
+    "guarantor_count",
+    "loan_to_savings_ratio",
+    "debt_service_ratio"
+  ],
+  "feature_medians": {
+    "tenure_months": 49.0,
+    "savings_balance": 518830.605,
+    "share_capital": 132783.56,
+    "monthly_contribution_avg": 25815.345,
+    "missed_contribution_days_90d": 7.0,
+    "vehicle_count": 1.0,
+    "active_loans_count": 0.0,
+    "existing_loan_balance": 0.0,
+    "current_arrears_amount": 0.0,
+    "max_days_past_due_history": 3.0,
+    "requested_amount": 867000.0,
+    "requested_term_months": 18.0,
+    "declared_monthly_income": 71300.0,
+    "guarantor_count": 2.0,
+    "loan_to_savings_ratio": 1.7252,
+    "debt_service_ratio": 0.9426
+  },
+  "dataset_rows": 3000,
+  "default_rate": 0.314,
+  "metrics": {
+    "algorithm": "LogisticRegression",
+    "roc_auc": 0.8697,
+    "pr_auc": 0.8008,
+    "precision": 0.5658,
+    "recall": 0.8457,
+    "f1": 0.678,
+    "brier_score": 0.1368
+  },
+  "all_candidates": [
+    {
+      "algorithm": "LogisticRegression",
+      "roc_auc": 0.8697,
+      "pr_auc": 0.8008,
+      "precision": 0.5658,
+      "recall": 0.8457,
+      "f1": 0.678,
+      "brier_score": 0.1368
+    },
+    {
+      "algorithm": "RandomForest",
+      "roc_auc": 0.8625,
+      "pr_auc": 0.7891,
+      "precision": 0.5714,
+      "recall": 0.8085,
+      "f1": 0.6696,
+      "brier_score": 0.1376
+    },
+    {
+      "algorithm": "HistGradientBoosting",
+      "roc_auc": 0.8532,
+      "pr_auc": 0.7764,
+      "precision": 0.6649,
+      "recall": 0.6862,
+      "f1": 0.6754,
+      "brier_score": 0.1337
+    }
+  ],
+  "trained_at": "2026-12-27T21:15:30.774455+00:00"
+}

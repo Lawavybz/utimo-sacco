@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import MemberLoginPage from './pages/auth/MemberLoginPage'
 import StaffLoginPage from './pages/auth/StaffLoginPage'
 import OtpVerifyPage from './pages/auth/OtpVerifyPage'
@@ -37,7 +37,7 @@ import SystemSettingsPage from './pages/admin/settings/SystemSettingsPage'
 import AuditLogPage from './pages/admin/settings/AuditLogPage'
 import AdminProfilePage from './pages/admin/AdminProfilePage'
 
-//Member utilities 
+// Member utilities
 import MemberHomePage from './pages/member/MemberHomePage'
 import MemberProfilePage from './pages/member/MemberProfilePage'
 import MemberSavingsPage from './pages/member/MemberSavingsPage'
@@ -47,8 +47,9 @@ import MemberActiveLoansPage from './pages/member/loans/MemberActiveLoansPage'
 import MemberStatementsPage from './pages/member/MemberStatementsPage'
 import MemberHelpPage from './pages/member/MemberHelpPage'
 import MemberNoticesPage from './pages/member/MemberNoticesPage'
+import MemberRequestsPage from './pages/member/loans/MemberRequestsPage'
 
-//Credit/Loan Officer Utilities
+// Credit/Loan Officer utilities
 import OfficerDashboardPage from './pages/officer/OfficerDashboardPage'
 import OfficerQueuePage from './pages/officer/OfficerQueuePage'
 import OfficerApplicationDetailPage from './pages/officer/OfficerApplicationDetailPage'
@@ -63,7 +64,7 @@ import OfficerReportsPage from './pages/officer/OfficerReportsPage'
 import OfficerNotificationsPage from './pages/officer/OfficerNotificationsPage'
 import OfficerProfilePage from './pages/officer/OfficerProfilePage'
 
-//Commitee Member Utilities
+// Committee Member utilities
 import CommitteeDashboardPage from './pages/committee/CommitteeDashboardPage'
 import CommitteeQueuePage from './pages/committee/CommitteeQueuePage'
 import CommitteeCaseReviewPage from './pages/committee/CommitteeCaseReviewPage'
@@ -74,7 +75,7 @@ import CommitteeReportsPage from './pages/committee/CommitteeReportsPage'
 import CommitteeNotificationsPage from './pages/committee/CommitteeNotificationsPage'
 import CommitteeProfilePage from './pages/committee/CommitteeProfilePage'
 
-// Finance/ Accountant Utilities
+// Finance / Accountant utilities
 import FinanceDashboardPage from './pages/finance/FinanceDashboardPage'
 import FinanceRecordContributionPage from './pages/finance/FinanceRecordContributionPage'
 import FinanceRecordWithdrawalPage from './pages/finance/FinanceRecordWithdrawalPage'
@@ -87,6 +88,10 @@ import FinanceReportsPage from './pages/finance/FinanceReportsPage'
 import FinanceNotificationsPage from './pages/finance/FinanceNotificationsPage'
 import FinanceProfilePage from './pages/finance/FinanceProfilePage'
 
+// Session & Route Protection
+import SessionTimeoutGuard from './components/SessionTimeoutGuard'
+import ProtectedRoute from './components/ProtectedRoute'
+
 // Notifications Utility
 import { ToastProvider } from './context/ToastContext'
 
@@ -94,106 +99,153 @@ export default function App() {
   return (
     <ToastProvider>
       <BrowserRouter>
+        <SessionTimeoutGuard />
         <Routes>
+          {/* Public Auth Routes */}
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<MemberLoginPage />} />
           <Route path="/staff-login" element={<StaffLoginPage />} />
           <Route path="/verify-otp" element={<OtpVerifyPage />} />
 
           {/* Admin & Staff Routes */}
-          <Route path="/admin" element={<AdminDashboardPage />} />
-          <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
-          <Route path="/admin/members" element={<AllMembersPage />} />
-          <Route path="/admin/members/register" element={<RegisterMemberPage />} />
-          <Route path="/admin/members/applications" element={<MembershipApplicationsPage />} />
-          <Route path="/admin/members/groups" element={<MemberGroupsPage />} />
-          <Route path="/admin/savings/accounts" element={<SavingsAccountsPage />} />
-          <Route path="/admin/savings/deposits" element={<DepositsPage />} />
-          <Route path="/admin/savings/withdrawals" element={<WithdrawalsPage />} />
-          <Route path="/admin/savings/shares" element={<ShareCapitalPage />} />
-          <Route path="/admin/savings/dividends" element={<DividendsPage />} />
-          <Route path="/admin/loans/applications" element={<LoanApplicationsPage />} />
-          <Route path="/admin/loans/appraisal" element={<LoanAppraisalDetailPage />} />
-          <Route path="/admin/loans/risk-assessments" element={<RiskAssessmentsPage />} />
-          <Route path="/admin/loans/committee" element={<CommitteeDecisionsPage />} />
-          <Route path="/admin/loans/active" element={<ActiveLoansPage />} />
-          <Route path="/admin/loans/repayments" element={<RepaymentsPage />} />
-          <Route path="/admin/loans/overdue" element={<OverdueLoansPage />} />
-          <Route path="/admin/loans/policies" element={<LendingPoliciesPage />} />
-          <Route path="/admin/transactions/new" element={<RecordTransactionPage />} />
-          <Route path="/admin/transactions/history" element={<TransactionHistoryPage />} />
-          <Route path="/admin/transactions/reversals" element={<ReversalsPage />} />
-          <Route path="/admin/accounting/cash-bank" element={<CashAndBankPage />} />
-          <Route path="/admin/accounting/income-expenses" element={<IncomeExpensesPage />} />
-          <Route path="/admin/accounting/reconciliation" element={<ReconciliationPage />} />
-          <Route path="/admin/staff/members" element={<StaffMembersPage />} />
-          <Route path="/admin/staff/roles" element={<RolesPermissionsPage />} />
-          <Route path="/admin/staff/limits" element={<ApprovalLimitsPage />} />
-          <Route path="/admin/reports/members" element={<ReportsPage initialTab="members" />} />
-          <Route path="/admin/reports/savings" element={<ReportsPage initialTab="savings" />} />
-          <Route path="/admin/reports/loans" element={<ReportsPage initialTab="loans" />} />
-          <Route path="/admin/reports/financial" element={<ReportsPage initialTab="financial" />} />
-          <Route path="/admin/reports/risk" element={<ReportsPage initialTab="risk" />} />
-          <Route path="/admin/notifications" element={<NotificationsPage />} />
-          <Route path="/admin/settings/profile" element={<SaccoProfilePage />} />
-          <Route path="/admin/settings/system" element={<SystemSettingsPage />} />
-          <Route path="/admin/settings/audit-log" element={<AuditLogPage />} />
+          <Route
+            element={
+              <ProtectedRoute
+                allowedRoles={['ADMINISTRATOR']}
+                loginPath="/staff-login"
+              />
+            }
+          >
+            <Route path="/admin" element={<AdminDashboardPage />} />
+            <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+            <Route path="/admin/members" element={<AllMembersPage />} />
+            <Route path="/admin/members/register" element={<RegisterMemberPage />} />
+            <Route path="/admin/members/applications" element={<MembershipApplicationsPage />} />
+            <Route path="/admin/members/groups" element={<MemberGroupsPage />} />
+            <Route path="/admin/savings/accounts" element={<SavingsAccountsPage />} />
+            <Route path="/admin/savings/deposits" element={<DepositsPage />} />
+            <Route path="/admin/savings/withdrawals" element={<WithdrawalsPage />} />
+            <Route path="/admin/savings/shares" element={<ShareCapitalPage />} />
+            <Route path="/admin/savings/dividends" element={<DividendsPage />} />
+            <Route path="/admin/loans/applications" element={<LoanApplicationsPage />} />
+            <Route path="/admin/loans/appraisal" element={<LoanAppraisalDetailPage />} />
+            <Route path="/admin/loans/risk-assessments" element={<RiskAssessmentsPage />} />
+            <Route path="/admin/loans/committee" element={<CommitteeDecisionsPage />} />
+            <Route path="/admin/loans/active" element={<ActiveLoansPage />} />
+            <Route path="/admin/loans/repayments" element={<RepaymentsPage />} />
+            <Route path="/admin/loans/overdue" element={<OverdueLoansPage />} />
+            <Route path="/admin/loans/policies" element={<LendingPoliciesPage />} />
+            <Route path="/admin/transactions/new" element={<RecordTransactionPage />} />
+            <Route path="/admin/transactions/history" element={<TransactionHistoryPage />} />
+            <Route path="/admin/transactions/reversals" element={<ReversalsPage />} />
+            <Route path="/admin/accounting/cash-bank" element={<CashAndBankPage />} />
+            <Route path="/admin/accounting/income-expenses" element={<IncomeExpensesPage />} />
+            <Route path="/admin/accounting/reconciliation" element={<ReconciliationPage />} />
+            <Route path="/admin/staff/members" element={<StaffMembersPage />} />
+            <Route path="/admin/staff/roles" element={<RolesPermissionsPage />} />
+            <Route path="/admin/staff/limits" element={<ApprovalLimitsPage />} />
+            <Route path="/admin/reports/members" element={<ReportsPage initialTab="members" />} />
+            <Route path="/admin/reports/savings" element={<ReportsPage initialTab="savings" />} />
+            <Route path="/admin/reports/loans" element={<ReportsPage initialTab="loans" />} />
+            <Route path="/admin/reports/financial" element={<ReportsPage initialTab="financial" />} />
+            <Route path="/admin/reports/risk" element={<ReportsPage initialTab="risk" />} />
+            <Route path="/admin/notifications" element={<NotificationsPage />} />
+            <Route path="/admin/settings/profile" element={<SaccoProfilePage />} />
+            <Route path="/admin/settings/system" element={<SystemSettingsPage />} />
+            <Route path="/admin/settings/audit-log" element={<AuditLogPage />} />
+            <Route path="/admin/profile" element={<AdminProfilePage />} />
+          </Route>
 
           {/* Member Portal */}
-          <Route path="/member" element={<MemberHomePage />} />
-          <Route path="/member/profile" element={<MemberProfilePage />} />
-          <Route path="/member/savings" element={<MemberSavingsPage />} />
-          <Route path="/member/loans/apply" element={<ApplyLoanPage />} />
-          <Route path="/member/loans/applications" element={<MemberApplicationsPage />} />
-          <Route path="/member/loans/active" element={<MemberActiveLoansPage />} />
-          <Route path="/member/statements" element={<MemberStatementsPage />} />
-          <Route path="/member/help" element={<MemberHelpPage />} />
-          <Route path="/member/notices" element={<MemberNoticesPage />} />
-          <Route path="/admin/profile" element={<AdminProfilePage />} />
+          <Route
+            element={
+              <ProtectedRoute
+                allowedRoles={['MEMBER']}
+                loginPath="/login"
+              />
+            }
+          >
+            <Route path="/member" element={<MemberHomePage />} />
+            <Route path="/member/profile" element={<MemberProfilePage />} />
+            <Route path="/member/savings" element={<MemberSavingsPage />} />
+            <Route path="/member/loans/apply" element={<ApplyLoanPage />} />
+            <Route path="/member/loans/applications" element={<MemberApplicationsPage />} />
+            <Route path="/member/loans/active" element={<MemberActiveLoansPage />} />
+            <Route path="/member/statements" element={<MemberStatementsPage />} />
+            <Route path="/member/help" element={<MemberHelpPage />} />
+            <Route path="/member/notices" element={<MemberNoticesPage />} />
+            <Route path="/member/loans/requests" element={<MemberRequestsPage />} />
+          </Route>
 
           {/* Credit Officer Portal */}
-          <Route path="/officer" element={<OfficerDashboardPage />} />
-          <Route path="/officer/queue" element={<OfficerQueuePage mode="assigned" />} />
-          <Route path="/officer/queue/unassigned" element={<OfficerQueuePage mode="unassigned" />} />
-          <Route path="/officer/applications/:id" element={<OfficerApplicationDetailPage />} />
-          <Route path="/officer/applications/:id/risk" element={<OfficerRiskAssessmentPage />} />
-          <Route path="/officer/applications/:id/appraisal" element={<OfficerAppraisalPage />} />
-          <Route path="/officer/applications/:id/request-info" element={<OfficerRequestInfoPage />} />
-          <Route path="/officer/applications/:id/history" element={<OfficerActivityHistoryPage />} />
-          <Route path="/officer/members" element={<OfficerMembersPage />} />
-          <Route path="/officer/active-loans" element={<OfficerActiveLoansPage />} />
-          <Route path="/officer/risk-assessments" element={<OfficerRiskListPage />} />
-          <Route path="/officer/reports" element={<OfficerReportsPage />} />
-          <Route path="/officer/notifications" element={<OfficerNotificationsPage />} />
-          <Route path="/officer/profile" element={<OfficerProfilePage />} />
+          <Route
+            element={
+              <ProtectedRoute
+                allowedRoles={['CREDIT_OFFICER']}
+                loginPath="/staff-login"
+              />
+            }
+          >
+            <Route path="/officer" element={<OfficerDashboardPage />} />
+            <Route path="/officer/queue" element={<OfficerQueuePage mode="assigned" />} />
+            <Route path="/officer/queue/unassigned" element={<OfficerQueuePage mode="unassigned" />} />
+            <Route path="/officer/applications/:id" element={<OfficerApplicationDetailPage />} />
+            <Route path="/officer/applications/:id/risk" element={<OfficerRiskAssessmentPage />} />
+            <Route path="/officer/applications/:id/appraisal" element={<OfficerAppraisalPage />} />
+            <Route path="/officer/applications/:id/request-info" element={<OfficerRequestInfoPage />} />
+            <Route path="/officer/applications/:id/history" element={<OfficerActivityHistoryPage />} />
+            <Route path="/officer/members" element={<OfficerMembersPage />} />
+            <Route path="/officer/active-loans" element={<OfficerActiveLoansPage />} />
+            <Route path="/officer/risk-assessments" element={<OfficerRiskListPage />} />
+            <Route path="/officer/reports" element={<OfficerReportsPage />} />
+            <Route path="/officer/notifications" element={<OfficerNotificationsPage />} />
+            <Route path="/officer/profile" element={<OfficerProfilePage />} />
+          </Route>
 
           {/* Credit Committee Portal */}
-          <Route path="/committee" element={<CommitteeDashboardPage />} />
-          <Route path="/committee/queue" element={<CommitteeQueuePage mode="ready" />} />
-          <Route path="/committee/queue/returned" element={<CommitteeQueuePage mode="returned" />} />
-          <Route path="/committee/cases/:id" element={<CommitteeCaseReviewPage />} />
-          <Route path="/committee/cases/:id/risk" element={<CommitteeRiskSummaryPage />} />
-          <Route path="/committee/cases/:id/decision" element={<CommitteeRecordDecisionPage />} />
-          <Route path="/committee/history" element={<CommitteeDecisionHistoryPage />} />
-          <Route path="/committee/reports" element={<CommitteeReportsPage />} />
-          <Route path="/committee/notifications" element={<CommitteeNotificationsPage />} />
-          <Route path="/committee/profile" element={<CommitteeProfilePage />} />
+          <Route
+            element={
+              <ProtectedRoute
+                allowedRoles={['CREDIT_COMMITTEE']}
+                loginPath="/staff-login"
+              />
+            }
+          >
+            <Route path="/committee" element={<CommitteeDashboardPage />} />
+            <Route path="/committee/queue" element={<CommitteeQueuePage mode="ready" />} />
+            <Route path="/committee/queue/returned" element={<CommitteeQueuePage mode="returned" />} />
+            <Route path="/committee/cases/:id" element={<CommitteeCaseReviewPage />} />
+            <Route path="/committee/cases/:id/risk" element={<CommitteeRiskSummaryPage />} />
+            <Route path="/committee/cases/:id/decision" element={<CommitteeRecordDecisionPage />} />
+            <Route path="/committee/history" element={<CommitteeDecisionHistoryPage />} />
+            <Route path="/committee/reports" element={<CommitteeReportsPage />} />
+            <Route path="/committee/notifications" element={<CommitteeNotificationsPage />} />
+            <Route path="/committee/profile" element={<CommitteeProfilePage />} />
+          </Route>
 
           {/* Finance / Accountant Portal */}
-          <Route path="/finance" element={<FinanceDashboardPage />} />
-          <Route path="/finance/transactions/contribution" element={<FinanceRecordContributionPage />} />
-          <Route path="/finance/transactions/withdrawal" element={<FinanceRecordWithdrawalPage />} />
-          <Route path="/finance/transactions/repayment" element={<FinanceRecordLoanRepaymentPage />} />
-          <Route path="/finance/transactions/history" element={<FinanceTransactionHistoryPage />} />
-          <Route path="/finance/transactions/reversals" element={<FinanceReversalsPage />} />
-          <Route path="/finance/cash-bank" element={<FinanceCashBankPage view="all" />} />
-          <Route path="/finance/cash-bank/cash-book" element={<FinanceCashBankPage view="cash" />} />
-          <Route path="/finance/cash-bank/bank-activity" element={<FinanceCashBankPage view="bank" />} />
-          <Route path="/finance/reconciliation" element={<FinanceReconciliationPage />} />
-          <Route path="/finance/reports" element={<FinanceReportsPage />} />
-          <Route path="/finance/notifications" element={<FinanceNotificationsPage />} />
-          <Route path="/finance/profile" element={<FinanceProfilePage />} />
-
+          <Route
+            element={
+              <ProtectedRoute
+                allowedRoles={['ACCOUNTANT']}
+                loginPath="/staff-login"
+              />
+            }
+          >
+            <Route path="/finance" element={<FinanceDashboardPage />} />
+            <Route path="/finance/transactions/contribution" element={<FinanceRecordContributionPage />} />
+            <Route path="/finance/transactions/withdrawal" element={<FinanceRecordWithdrawalPage />} />
+            <Route path="/finance/transactions/repayment" element={<FinanceRecordLoanRepaymentPage />} />
+            <Route path="/finance/transactions/history" element={<FinanceTransactionHistoryPage />} />
+            <Route path="/finance/transactions/reversals" element={<FinanceReversalsPage />} />
+            <Route path="/finance/cash-bank" element={<FinanceCashBankPage view="all" />} />
+            <Route path="/finance/cash-bank/cash-book" element={<FinanceCashBankPage view="cash" />} />
+            <Route path="/finance/cash-bank/bank-activity" element={<FinanceCashBankPage view="bank" />} />
+            <Route path="/finance/reconciliation" element={<FinanceReconciliationPage />} />
+            <Route path="/finance/reports" element={<FinanceReportsPage />} />
+            <Route path="/finance/notifications" element={<FinanceNotificationsPage />} />
+            <Route path="/finance/profile" element={<FinanceProfilePage />} />
+          </Route>
         </Routes>
       </BrowserRouter>
     </ToastProvider>

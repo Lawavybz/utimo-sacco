@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { Landmark, LogOut, X } from "lucide-react";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
-import { FINANCE_INFO, financeNavGroups } from "../config/financeNav";
+import { financeNavGroups } from "../config/financeNav";
+import { getDisplayUser, logoutSession } from "../api/client";
+import { useToast } from "../context/ToastContext";
 
 function Badge({ value, tone = "blue" }) {
     const styles = {
@@ -21,9 +23,43 @@ function Badge({ value, tone = "blue" }) {
     );
 }
 
-export default function FinanceLayout({ title = "Finance Dashboard", children }) {
+export default function FinanceLayout({ title = "Finance Dashboard", user, children }) {
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [loggingOut, setLoggingOut] = useState(false);
     const navigate = useNavigate();
+    const toast = useToast();
+
+    const activeUser =
+        user ||
+        getDisplayUser({ name: "Accountant", role: "Finance & Accounts", initials: "AC" });
+
+    const [isDark, setIsDark] = useState(() => {
+        if (typeof window === "undefined") return false;
+        return localStorage.getItem("utimo-theme") === "dark";
+    });
+
+    useEffect(() => {
+        document.title = `${title} — Utimo SACCO Finance Portal`;
+    }, [title]);
+
+    useEffect(() => {
+        const root = document.documentElement;
+        if (isDark) {
+            root.classList.add("dark");
+            localStorage.setItem("utimo-theme", "dark");
+        } else {
+            root.classList.remove("dark");
+            localStorage.setItem("utimo-theme", "light");
+        }
+    }, [isDark]);
+
+    const handleLogout = async () => {
+        if (loggingOut) return;
+        setLoggingOut(true);
+        const redirectTo = await logoutSession();
+        toast.info("Signed Out", "Your session has been ended safely.");
+        navigate(redirectTo || "/staff-login", { replace: true });
+    };
 
     const renderNavContent = (onItemClick) => (
         <div className="flex h-full flex-col bg-[#0F294A] text-[#EBF1FF]">
@@ -91,21 +127,23 @@ export default function FinanceLayout({ title = "Finance Dashboard", children })
             <div className="border-t border-white/10 p-3">
                 <div className="flex items-center gap-2.5 rounded-lg bg-[#183152] p-2.5">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1D5BB8] text-xs font-bold text-white">
-                        {FINANCE_INFO.initials}
+                        {activeUser.initials}
                     </div>
                     <div className="min-w-0 flex-1 leading-tight">
                         <p className="truncate text-xs font-semibold text-white">
-                            {FINANCE_INFO.name}
+                            {activeUser.name}
                         </p>
                         <p className="truncate text-[10px] text-[#95ACD4]">
-                            {FINANCE_INFO.role}
+                            {activeUser.role}
                         </p>
                     </div>
                     <button
                         type="button"
-                        onClick={() => navigate("/staff-login")}
+                        onClick={handleLogout}
+                        disabled={loggingOut}
                         title="Sign out"
-                        className="rounded-md p-1.5 text-[#95ACD4] hover:bg-white/10 hover:text-white cursor-pointer"
+                        aria-label="Sign out"
+                        className="rounded-md p-1.5 text-[#95ACD4] hover:bg-[#BF0715]/20 hover:text-[#FEE2E2] cursor-pointer disabled:opacity-50"
                     >
                         <LogOut className="h-4 w-4" />
                     </button>
@@ -138,10 +176,12 @@ export default function FinanceLayout({ title = "Finance Dashboard", children })
             <div className="flex flex-1 flex-col overflow-hidden">
                 <Navbar
                     title={title}
-                    user={FINANCE_INFO}
+                    user={activeUser}
+                    isDark={isDark}
+                    onToggleTheme={() => setIsDark((prev) => !prev)}
                     profilePath="/finance/profile"
                     notificationsPath="/finance/notifications"
-                    onMenuClick={() => setSidebarOpen(true)}
+                    onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
                 />
 
                 <main className="flex-1 overflow-y-auto">

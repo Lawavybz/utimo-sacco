@@ -1,51 +1,117 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
     CheckCircle2,
     ClipboardCheck,
+    Download,
     FileText,
+    XCircle,
 } from "lucide-react";
 import OfficerLayout from "../../components/OfficerLayout";
 import OfficerAppTabs from "../../components/OfficerAppTabs";
+import AlertBanner from "../../components/alerts/AlertBanner";
+import { apiRequest, getToken } from "../../api/client";
+import { useToast } from "../../context/ToastContext";
 
-const POLICY_CHECKS = [
-    {
-        title: "Membership Tenure (≥ 12 Months)",
-        detail: "Joined 14 Mar 2022 (45 months)",
-        status: "Pass",
-    },
-    {
-        title: "3× Savings Multiplier Limit",
-        detail: "Eligible up to KSh 1,455,600",
-        status: "Pass",
-    },
-    {
-        title: "Combined Debt Service Ratio",
-        detail: "38% of net route income (40% policy cap)",
-        status: "Needs Review",
-    },
-    {
-        title: "Guarantor #2 Signed Consent",
-        detail: "Missing signed consent form",
-        status: "Not Met",
-    },
-];
+function getDocId(doc) {
+    return doc?.loan_application_document_id ?? doc?.document_id ?? doc?.id ?? null;
+}
 
-const INITIAL_DOCS = [
-    { id: "bank", name: "6-Month Bank & M-Pesa Statement", status: "Verified" },
-    { id: "quote", name: "Vehicle Valuation & Repair Quote", status: "Verified" },
-    { id: "psv", name: "PSV Insurance Certificate", status: "Pending Review" },
-    { id: "g2", name: "Guarantor #2 Consent Form", status: "Missing" },
-];
+function getErrorMessage(err, fallback) {
+    if (!err) return fallback;
+    if (typeof err === "string") return err;
+    if (typeof err.message === "string") return err.message;
+    if (Array.isArray(err.detail)) {
+        return err.detail.map((d) => d?.msg || JSON.stringify(d)).join("; ");
+    }
+    if (typeof err.detail === "string") return err.detail;
+    return fallback;
+}
+
+function formatDate(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "—";
+    return d.toLocaleDateString("en-KE", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+    });
+}
+
+function formatAppStatus(status) {
+    const map = {
+        DRAFT: "Draft",
+        SUBMITTED: "Submitted",
+        PENDING_REVIEW: "Pending Review",
+        UNDER_REVIEW: "Under Review",
+        MORE_INFO_NEEDED: "More Info Needed",
+        APPRAISAL_DRAFT: "Appraisal Draft",
+        AWAITING_COMMITTEE: "Awaiting Committee",
+        RETURNED_FOR_APPRAISAL: "Returned for Appraisal",
+        APPROVED: "Approved",
+        ADJUSTED: "Adjusted",
+        DECLINED: "Declined",
+        WITHDRAWN: "Withdrawn",
+        CLOSED: "Closed",
+    };
+    return map[status] || status || "—";
+}
+
+function formatGuarantorStatus(status) {
+    const val = String(status || "").toUpperCase();
+    if (val === "ACCEPTED" || val === "VERIFIED") return "Accepted";
+    if (val === "DECLINED") return "Declined";
+    if (val === "RELEASED") return "Released";
+    if (val === "INVITED") return "Invited";
+    return "Pending";
+}
+
+function formatDocType(type) {
+    const map = {
+        MPESA_BANK_STATEMENT: "6-Month Bank & M-Pesa Statement",
+        INCOME_VERIFICATION: "Income Verification",
+        GUARANTOR_CONSENT: "Guarantor Consent Form",
+        PSV_INSURANCE: "PSV Insurance Certificate",
+        LOGBOOK_OR_PROFORMA: "Vehicle Logbook / Valuation Quote",
+        OTHER: "Supporting Document",
+    };
+    return map[type] || type || "Supporting Document";
+}
+
+function formatDocStatus(status) {
+    const val = String(status || "").toUpperCase();
+    if (val === "VERIFIED") return "Verified";
+    if (val === "REJECTED") return "Rejected";
+    if (val === "REPLACED") return "Replaced";
+    if (val === "MISSING") return "Missing";
+    return "Pending Review";
+}
+
+function formatCheckStatus(result) {
+    const val = String(result || "").toUpperCase();
+    if (val === "PASS" || val === "PASSED" || val === "MET") return "Pass";
+    if (val === "REVIEW" || val === "NEEDS_REVIEW" || val === "WARNING") return "Needs Review";
+    if (val === "FAIL" || val === "FAILED" || val === "NOT_MET") return "Not Met";
+    return result || "Needs Review";
+}
 
 function badgeClass(status) {
     switch (status) {
         case "Pass":
         case "Verified":
+        case "Accepted":
+        case "Assessment Complete":
+        case "Awaiting Committee":
+        case "Approved":
             return "bg-[#DCFCE7] text-[#006D30] dark:bg-green-950/60 dark:text-green-300";
         case "Needs Review":
+        case "More Info Needed":
+        case "Returned for Appraisal":
+        case "Stale":
             return "bg-[#FEF3C7] text-[#9B4500] dark:bg-amber-950/60 dark:text-amber-300";
         case "Pending Review":
+        case "Under Review":
             return "bg-[#E0F2FE] text-[#006399] dark:bg-sky-950/60 dark:text-sky-300";
         default:
             return "bg-[#FEE2E2] text-[#BF0715] dark:bg-red-950/60 dark:text-red-300";
@@ -53,34 +119,211 @@ function badgeClass(status) {
 }
 
 export default function OfficerApplicationDetailPage() {
-    const { id = "APP-2026-0891" } = useParams();
-    const [docs, setDocs] = useState(INITIAL_DOCS);
+    const { id = "" } = useParams();
+    const toast = useToast();
 
-    const markVerified = (docId) => {
-        setDocs((prev) =>
-            prev.map((d) => (d.id === docId ? { ...d, status: "Verified" } : d))
-        );
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [detail, setDetail] = useState(null);
+    const [reviewingDocId, setReviewingDocId] = useState(null);
+
+    const fetchDetail = useCallback(async () => {
+        if (!id) return;
+        setLoading(true);
+        setError("");
+        try {
+            const data = await apiRequest(`/api/officer/applications/${encodeURIComponent(id)}`);
+            setDetail(data || null);
+        } catch (err) {
+            const msg = getErrorMessage(err, "Failed to load application details.");
+            setError(msg);
+            toast.error("Load failed", msg);
+        } finally {
+            setLoading(false);
+        }
+    }, [id, toast]);
+
+    useEffect(() => {
+        fetchDetail();
+    }, [fetchDetail]);
+
+    const handleReviewDoc = async (docId, verificationStatus) => {
+        if (!docId) {
+            toast.error("Review failed", "Missing document ID.");
+            return;
+        }
+        setReviewingDocId(docId);
+        try {
+            await apiRequest(`/api/loans/documents/${docId}/review`, {
+                method: "PATCH",
+                body: JSON.stringify({ verification_status: verificationStatus }),
+            });
+            setDetail((prev) => {
+                if (!prev) return prev;
+                return {
+                    ...prev,
+                    documents: (prev.documents || []).map((d) =>
+                        getDocId(d) === docId
+                            ? { ...d, verification_status: verificationStatus }
+                            : d
+                    ),
+                };
+            });
+            toast.success(
+                verificationStatus === "VERIFIED" ? "Document verified" : "Document rejected",
+                `Marked as ${verificationStatus.toLowerCase()}.`
+            );
+        } catch (err) {
+            toast.error(
+                "Review failed",
+                getErrorMessage(err, "Could not update document status.")
+            );
+        } finally {
+            setReviewingDocId(null);
+        }
     };
+
+    const handleDownloadDoc = async (doc) => {
+        const docId = getDocId(doc);
+        if (!docId) return;
+        try {
+            const token = getToken();
+            const baseUrl = import.meta.env.VITE_API_BASE_URL || "";
+            const res = await fetch(`${baseUrl}/api/loans/documents/${docId}/download`, {
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+            });
+            if (!res.ok) {
+                throw new Error(`Download failed (${res.status})`);
+            }
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = doc.original_filename || `document-${docId}`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            toast.error("Download failed", getErrorMessage(err, "Could not download file."));
+        }
+    };
+
+    const application = detail?.application || {};
+    const member = detail?.member || {};
+    const guarantors = Array.isArray(detail?.guarantors) ? detail.guarantors : [];
+    const docs = Array.isArray(detail?.documents) ? detail.documents : [];
+    const storedPolicyChecks = Array.isArray(detail?.eligibility_checks)
+        ? detail.eligibility_checks
+        : [];
+    const risk = detail?.latest_risk_assessment || null;
+
+    const savingsBalance = Number(member.normal_savings ?? member.savings_balance ?? 0);
+    const shareCapital = Number(member.share_capital ?? 0);
+    const joinedDate = member.joined_on || member.joined_at || member.created_at || null;
+
+    const derivedPolicyChecks = useMemo(() => {
+        if (storedPolicyChecks.length > 0) return storedPolicyChecks;
+        if (loading || !detail) return [];
+
+        const checks = [];
+
+        // 1. Membership Tenure
+        if (joinedDate) {
+            const joined = new Date(joinedDate);
+            const months = Number.isNaN(joined.getTime())
+                ? 0
+                : Math.max(0, Math.floor((Date.now() - joined.getTime()) / (1000 * 60 * 60 * 24 * 30.44)));
+            checks.push({
+                rule_code: "Membership Tenure (≥ 12 Months)",
+                explanation: `Joined ${formatDate(joinedDate)} (${months} months)`,
+                result: months >= 12 ? "PASS" : "NOT_MET",
+            });
+        }
+
+        // 2. Savings Multiplier Limit
+        const multiplier = Number(application.maximum_savings_multiplier ?? 3);
+        const requested = Number(application.requested_amount ?? 0);
+        const limit = savingsBalance * multiplier;
+        checks.push({
+            rule_code: `${multiplier}× Savings Multiplier Limit`,
+            explanation: `Requested KSh ${requested.toLocaleString()} · Eligible up to KSh ${limit.toLocaleString()}`,
+            result: requested <= limit && limit > 0 ? "PASS" : "NEEDS_REVIEW",
+        });
+
+        // 3. Required Guarantors
+        const reqG = Number(application.required_guarantor_count ?? 0);
+        const acceptedG = guarantors.filter((g) => {
+            const s = String(g.status || g.consent_status || "").toUpperCase();
+            return s === "ACCEPTED" || s === "VERIFIED";
+        }).length;
+        if (reqG > 0 || guarantors.length > 0) {
+            checks.push({
+                rule_code: `Guarantor Coverage (${reqG || guarantors.length} required)`,
+                explanation: `${guarantors.length} listed · ${acceptedG} accepted/verified`,
+                result:
+                    acceptedG >= reqG && reqG > 0
+                        ? "PASS"
+                        : guarantors.length >= reqG
+                            ? "NEEDS_REVIEW"
+                            : "NOT_MET",
+            });
+        }
+
+        // 4. Document Verification
+        const activeDocs = docs.filter((d) => String(d.verification_status || "").toUpperCase() !== "REPLACED");
+        const verifiedDocs = activeDocs.filter((d) => String(d.verification_status || "").toUpperCase() === "VERIFIED").length;
+        const rejectedDocs = activeDocs.filter((d) => String(d.verification_status || "").toUpperCase() === "REJECTED").length;
+        checks.push({
+            rule_code: "Supporting Document Review",
+            explanation: `${verifiedDocs} of ${activeDocs.length} verified${rejectedDocs > 0 ? ` · ${rejectedDocs} rejected` : ""}`,
+            result:
+                rejectedDocs > 0
+                    ? "NOT_MET"
+                    : activeDocs.length > 0 && verifiedDocs === activeDocs.length
+                        ? "PASS"
+                        : "NEEDS_REVIEW",
+        });
+
+        return checks;
+    }, [storedPolicyChecks, loading, detail, joinedDate, application, savingsBalance, guarantors, docs]);
+
+    const appRef = application.application_number || id;
+    const statusLabel = formatAppStatus(application.status);
+    const riskLabel = risk
+        ? String(risk.assessment_status || "COMPLETE").toUpperCase() === "STALE"
+            ? "Stale"
+            : ["FAILED", "UNAVAILABLE"].includes(String(risk.assessment_status || "").toUpperCase())
+                ? "Failed"
+                : "Assessment Complete"
+        : "Not Run";
+
+    const memberName =
+        member.full_name ||
+        [member.first_name, member.last_name].filter(Boolean).join(" ") ||
+        application.member_name ||
+        "—";
+    const memberNumber = member.member_number || application.member_number || "—";
 
     return (
         <OfficerLayout
-            title={id}
+            title={appRef}
             icon={ClipboardCheck}
             breadcrumbs={[
                 { label: "Credit Dashboard", path: "/officer" },
                 { label: "Appraisal Queue", path: "/officer/queue" },
-                { label: id, path: `/officer/applications/${id}` },
+                { label: appRef, path: `/officer/applications/${appRef}` },
             ]}
             headerActions={
                 <div className="flex flex-wrap gap-2">
                     <Link
-                        to={`/officer/applications/${id}/request-info`}
+                        to={`/officer/applications/${appRef}/request-info`}
                         className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-[#0F294A] dark:text-white transition-colors"
                     >
                         Request More Info
                     </Link>
                     <Link
-                        to={`/officer/applications/${id}/appraisal`}
+                        to={`/officer/applications/${appRef}/appraisal`}
                         className="rounded-lg bg-[#1D5BB8] hover:bg-[#004395] px-3.5 py-2 text-xs font-semibold text-white transition-colors"
                     >
                         Appraise & Recommend
@@ -89,22 +332,50 @@ export default function OfficerApplicationDetailPage() {
             }
         >
             <div className="space-y-5">
+                {error && (
+                    <AlertBanner
+                        type="error"
+                        title="Unable to load application"
+                        message={error}
+                        onRetry={fetchDetail}
+                    />
+                )}
+
                 {/* Application Summary Banner */}
                 <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                     <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                             <h2 className="text-lg font-bold text-[#0F294A] dark:text-white">
-                                Grace Wanjiku Mwangi (UTM-01042)
+                                {loading ? "Loading application..." : `${memberName} (${memberNumber})`}
                             </h2>
-                            <span className="rounded-full bg-[#E0F2FE] dark:bg-sky-950/60 px-2.5 py-0.5 text-[11px] font-semibold text-[#006399] dark:text-sky-300">
-                                Under Review
-                            </span>
-                            <span className="rounded-full bg-[#DCFCE7] dark:bg-green-950/60 px-2.5 py-0.5 text-[11px] font-semibold text-[#006D30] dark:text-green-300">
-                                Assessment Complete
-                            </span>
+                            {!loading && (
+                                <>
+                                    <span
+                                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass(
+                                            statusLabel
+                                        )}`}
+                                    >
+                                        {statusLabel}
+                                    </span>
+                                    <span
+                                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${riskLabel === "Not Run"
+                                                ? "bg-[#F1F5F9] text-[#334155] dark:bg-slate-800 dark:text-slate-300"
+                                                : badgeClass(riskLabel)
+                                            }`}
+                                    >
+                                        {riskLabel}
+                                    </span>
+                                </>
+                            )}
                         </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Route 105 — Kikuyu / Nairobi · Vehicle KDA 482B · Submitted 23 Dec 2026
+                            {member.route_name || member.branch_name || "Utimo SACCO"}
+                            {application.vehicle_registration
+                                ? ` · Vehicle ${application.vehicle_registration}`
+                                : ""}
+                            {application.submitted_at
+                                ? ` · Submitted ${formatDate(application.submitted_at)}`
+                                : ""}
                         </p>
                     </div>
 
@@ -114,7 +385,9 @@ export default function OfficerApplicationDetailPage() {
                                 Requested Amount
                             </p>
                             <p className="text-lg font-bold tabular-nums text-[#0F294A] dark:text-white">
-                                KSh 450,000
+                                {loading
+                                    ? "—"
+                                    : `KSh ${Number(application.requested_amount || 0).toLocaleString()}`}
                             </p>
                         </div>
                         <div>
@@ -122,13 +395,16 @@ export default function OfficerApplicationDetailPage() {
                                 Product & Term
                             </p>
                             <p className="text-sm font-bold text-[#0F294A] dark:text-white">
-                                Development · 24 Mo
+                                {loading
+                                    ? "—"
+                                    : `${application.product_name || "Loan"} · ${application.requested_term_months || "—"
+                                    } Mo`}
                             </p>
                         </div>
                     </div>
                 </section>
 
-                <OfficerAppTabs appId={id} />
+                <OfficerAppTabs appId={appRef} />
 
                 {/* 2-Column Main Content */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -143,28 +419,55 @@ export default function OfficerApplicationDetailPage() {
                                 <div>
                                     <p className="text-slate-500 dark:text-slate-400">Loan Purpose</p>
                                     <p className="font-semibold text-[#0F294A] dark:text-white mt-0.5">
-                                        Engine Overhaul & PSV Bodywork (KDA 482B)
+                                        {application.purpose_details ||
+                                            application.purpose_description ||
+                                            application.purpose_code ||
+                                            "—"}
                                     </p>
                                 </div>
                                 <div>
                                     <p className="text-slate-500 dark:text-slate-400">Repayment Source</p>
                                     <p className="font-semibold text-[#0F294A] dark:text-white mt-0.5">
-                                        Daily Route 105 Matatu Check-off
+                                        {application.repayment_source || "Daily Route Matatu Check-off"}
                                     </p>
                                 </div>
-                                <div>
-                                    <p className="text-slate-500 dark:text-slate-400">Guarantor #1</p>
-                                    <p className="font-semibold text-[#0F294A] dark:text-white mt-0.5">
-                                        David Ochieng (UTM-01089) ·{" "}
-                                        <span className="text-[#006D30] dark:text-green-400">Verified</span>
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-slate-500 dark:text-slate-400">Guarantor #2</p>
-                                    <p className="font-semibold text-[#9B4500] dark:text-amber-400 mt-0.5">
-                                        Amina Hassan (UTM-01154) · Consent Pending
-                                    </p>
-                                </div>
+                                {guarantors.length === 0 ? (
+                                    <div className="sm:col-span-2">
+                                        <p className="text-slate-500 dark:text-slate-400">Guarantors</p>
+                                        <p className="font-semibold text-[#0F294A] dark:text-white mt-0.5">
+                                            No guarantors listed
+                                        </p>
+                                    </div>
+                                ) : (
+                                    guarantors.map((g, idx) => {
+                                        const gStatus = formatGuarantorStatus(
+                                            g.status || g.consent_status
+                                        );
+                                        const isAccepted = gStatus === "Accepted";
+                                        return (
+                                            <div key={g.id ?? g.member_id ?? idx}>
+                                                <p className="text-slate-500 dark:text-slate-400">
+                                                    Guarantor #{idx + 1}
+                                                </p>
+                                                <p className="font-semibold text-[#0F294A] dark:text-white mt-0.5">
+                                                    {g.full_name || g.guarantor_name || "Guarantor"}{" "}
+                                                    {g.member_number ? `(${g.member_number})` : ""} ·{" "}
+                                                    <span
+                                                        className={
+                                                            isAccepted
+                                                                ? "text-[#006D30] dark:text-green-400"
+                                                                : gStatus === "Declined"
+                                                                    ? "text-[#BF0715] dark:text-red-400"
+                                                                    : "text-[#9B4500] dark:text-amber-400"
+                                                        }
+                                                    >
+                                                        {gStatus}
+                                                    </span>
+                                                </p>
+                                            </div>
+                                        );
+                                    })
+                                )}
                             </div>
                         </section>
 
@@ -175,7 +478,7 @@ export default function OfficerApplicationDetailPage() {
                                     Member Financial History
                                 </h3>
                                 <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                    As of 26 Dec 2026
+                                    As of {formatDate(application.updated_at || new Date().toISOString())}
                                 </span>
                             </div>
 
@@ -185,7 +488,7 @@ export default function OfficerApplicationDetailPage() {
                                         Savings Balance
                                     </p>
                                     <p className="mt-1 text-sm font-bold tabular-nums text-[#0F294A] dark:text-white">
-                                        KSh 485,200
+                                        KSh {savingsBalance.toLocaleString()}
                                     </p>
                                 </div>
                                 <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/50 p-3">
@@ -193,7 +496,7 @@ export default function OfficerApplicationDetailPage() {
                                         Share Capital
                                     </p>
                                     <p className="mt-1 text-sm font-bold tabular-nums text-[#0F294A] dark:text-white">
-                                        KSh 120,000
+                                        KSh {shareCapital.toLocaleString()}
                                     </p>
                                 </div>
                                 <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/50 p-3">
@@ -201,29 +504,37 @@ export default function OfficerApplicationDetailPage() {
                                         Active Loan
                                     </p>
                                     <p className="mt-1 text-sm font-bold tabular-nums text-[#0F294A] dark:text-white">
-                                        KSh 142,800
+                                        KSh {Number(member.active_loan_balance ?? 0).toLocaleString()}
                                     </p>
                                 </div>
                                 <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/50 p-3">
                                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                                         Current Arrears
                                     </p>
-                                    <p className="mt-1 text-sm font-bold tabular-nums text-[#006D30] dark:text-green-400">
-                                        KSh 0
+                                    <p
+                                        className={`mt-1 text-sm font-bold tabular-nums ${Number(member.arrears_amount ?? 0) > 0
+                                                ? "text-[#BF0715] dark:text-red-400"
+                                                : "text-[#006D30] dark:text-green-400"
+                                            }`}
+                                    >
+                                        KSh {Number(member.arrears_amount ?? 0).toLocaleString()}
                                     </p>
                                 </div>
                             </div>
 
                             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                                Consistent monthly contributions averaging{" "}
-                                <strong className="tabular-nums text-[#0F294A] dark:text-white">
-                                    KSh 24,200/mo
-                                </strong>{" "}
-                                over the last 6 months. Existing loan{" "}
-                                <strong className="tabular-nums text-[#0F294A] dark:text-white">
-                                    LN-2025-0284
-                                </strong>{" "}
-                                has 8 of 18 installments paid on time with zero late penalties.
+                                {member.summary_note ? (
+                                    member.summary_note
+                                ) : (
+                                    <>
+                                        Member joined on{" "}
+                                        <strong className="text-[#0F294A] dark:text-white">
+                                            {formatDate(joinedDate)}
+                                        </strong>
+                                        . Financial balances shown above reflect live posted SACCO ledger
+                                        records.
+                                    </>
+                                )}
                             </p>
                         </section>
                     </div>
@@ -236,28 +547,54 @@ export default function OfficerApplicationDetailPage() {
                                 Eligibility & Policy Checks
                             </h3>
                             <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                                {POLICY_CHECKS.map((check) => (
-                                    <div
-                                        key={check.title}
-                                        className="py-2.5 flex items-start justify-between gap-2"
-                                    >
-                                        <div>
-                                            <p className="text-xs font-semibold text-[#0F294A] dark:text-white">
-                                                {check.title}
-                                            </p>
-                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                                {check.detail}
-                                            </p>
-                                        </div>
-                                        <span
-                                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${badgeClass(
-                                                check.status
-                                            )}`}
-                                        >
-                                            {check.status}
-                                        </span>
-                                    </div>
-                                ))}
+                                {loading ? (
+                                    <p className="py-4 text-xs text-slate-500 dark:text-slate-400">
+                                        Loading policy checks...
+                                    </p>
+                                ) : derivedPolicyChecks.length === 0 ? (
+                                    <p className="py-4 text-xs text-slate-500 dark:text-slate-400">
+                                        No automated policy checks recorded yet for this application.
+                                    </p>
+                                ) : (
+                                    derivedPolicyChecks.map((check, idx) => {
+                                        const title =
+                                            check.check_name ||
+                                            check.rule_code ||
+                                            check.title ||
+                                            `Check ${idx + 1}`;
+                                        const detailText =
+                                            check.explanation ||
+                                            check.details ||
+                                            check.message ||
+                                            check.detail ||
+                                            "—";
+                                        const statusText = formatCheckStatus(
+                                            check.result || check.status
+                                        );
+                                        return (
+                                            <div
+                                                key={check.check_id || `${title}-${idx}`}
+                                                className="py-2.5 flex items-start justify-between gap-2"
+                                            >
+                                                <div>
+                                                    <p className="text-xs font-semibold text-[#0F294A] dark:text-white">
+                                                        {title}
+                                                    </p>
+                                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                                        {detailText}
+                                                    </p>
+                                                </div>
+                                                <span
+                                                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${badgeClass(
+                                                        statusText
+                                                    )}`}
+                                                >
+                                                    {statusText}
+                                                </span>
+                                            </div>
+                                        );
+                                    })
+                                )}
                             </div>
                         </section>
 
@@ -271,35 +608,86 @@ export default function OfficerApplicationDetailPage() {
                             </div>
 
                             <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                                {docs.map((doc) => (
-                                    <div
-                                        key={doc.id}
-                                        className="py-2.5 flex items-center justify-between gap-2"
-                                    >
-                                        <p className="text-xs font-medium text-[#0F294A] dark:text-white">
-                                            {doc.name}
-                                        </p>
-                                        <div className="flex items-center gap-2 shrink-0">
-                                            {doc.status === "Pending Review" && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => markVerified(doc.id)}
-                                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1D5BB8] dark:text-blue-400 hover:underline"
-                                                >
-                                                    <CheckCircle2 className="h-3 w-3" />
-                                                    Verify
-                                                </button>
-                                            )}
-                                            <span
-                                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${badgeClass(
-                                                    doc.status
-                                                )}`}
+                                {loading ? (
+                                    <p className="py-4 text-xs text-slate-500 dark:text-slate-400">
+                                        Loading documents...
+                                    </p>
+                                ) : docs.length === 0 ? (
+                                    <p className="py-4 text-xs text-slate-500 dark:text-slate-400">
+                                        No supporting documents uploaded yet.
+                                    </p>
+                                ) : (
+                                    docs.map((doc, idx) => {
+                                        const docId = getDocId(doc);
+                                        const label =
+                                            doc.original_filename ||
+                                            formatDocType(doc.document_type);
+                                        const statusLabelDoc = formatDocStatus(
+                                            doc.verification_status
+                                        );
+                                        const isPending = statusLabelDoc === "Pending Review";
+                                        const busy = reviewingDocId === docId;
+
+                                        return (
+                                            <div
+                                                key={docId ?? `${label}-${idx}`}
+                                                className="py-2.5 flex items-center justify-between gap-2"
                                             >
-                                                {doc.status}
-                                            </span>
-                                        </div>
-                                    </div>
-                                ))}
+                                                <div className="min-w-0">
+                                                    <p className="text-xs font-medium text-[#0F294A] dark:text-white truncate">
+                                                        {label}
+                                                    </p>
+                                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                                        {formatDocType(doc.document_type)}
+                                                    </p>
+                                                </div>
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDownloadDoc(doc)}
+                                                        title="Download document"
+                                                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-[#1D5BB8] dark:hover:text-blue-400"
+                                                    >
+                                                        <Download className="h-3.5 w-3.5" />
+                                                    </button>
+                                                    {isPending && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                disabled={busy}
+                                                                onClick={() =>
+                                                                    handleReviewDoc(docId, "VERIFIED")
+                                                                }
+                                                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1D5BB8] dark:text-blue-400 hover:underline disabled:opacity-50"
+                                                            >
+                                                                <CheckCircle2 className="h-3 w-3" />
+                                                                Verify
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={busy}
+                                                                onClick={() =>
+                                                                    handleReviewDoc(docId, "REJECTED")
+                                                                }
+                                                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#BF0715] dark:text-red-400 hover:underline disabled:opacity-50"
+                                                            >
+                                                                <XCircle className="h-3 w-3" />
+                                                                Reject
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                    <span
+                                                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${badgeClass(
+                                                            statusLabelDoc
+                                                        )}`}
+                                                    >
+                                                        {statusLabelDoc}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                )}
                             </div>
                         </section>
                     </div>

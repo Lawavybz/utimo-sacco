@@ -1,7 +1,20 @@
 import { Mail, Phone, ShieldCheck, UserCircle2 } from "lucide-react";
 import OfficerLayout from "../../components/OfficerLayout";
+import { getDisplayUser, getStoredUser } from "../../api/client";
 
 export default function OfficerProfilePage() {
+    const displayUser = getDisplayUser({
+        name: "Credit Officer",
+        role: "Credit Officer",
+        initials: "CO",
+    });
+    const storedUser = getStoredUser() || {};
+
+    const staffId = storedUser.staff_number || storedUser.staff_code || storedUser.staff_id || "—";
+    const branch = storedUser.branch_name || storedUser.branch || "Utimo SACCO";
+    const email = storedUser.email || "—";
+    const phone = storedUser.phone_e164 || storedUser.phone || storedUser.phone_number || "—";
+
     return (
         <OfficerLayout
             title="Profile & Help"
@@ -16,14 +29,14 @@ export default function OfficerProfilePage() {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-3.5">
                             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#0F294A] dark:bg-[#1D5BB8] text-lg font-bold text-white">
-                                DK
+                                {displayUser.initials}
                             </div>
                             <div>
                                 <h2 className="text-lg font-bold text-[#0F294A] dark:text-white">
-                                    Daniel Kiprop
+                                    {displayUser.name}
                                 </h2>
                                 <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                                    Credit Officer · Staff ID: CR-014 · Route 105 & Kikuyu Branch
+                                    {displayUser.role} · Staff ID: {staffId} · {branch}
                                 </p>
                             </div>
                         </div>
@@ -36,11 +49,11 @@ export default function OfficerProfilePage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
                         <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
                             <Mail className="h-4 w-4 text-[#1D5BB8]" />
-                            <span>d.kiprop@utimosacco.co.ke</span>
+                            <span>{email}</span>
                         </div>
                         <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
                             <Phone className="h-4 w-4 text-[#1D5BB8]" />
-                            <span className="tabular-nums">+254 712 880 340</span>
+                            <span className="tabular-nums">{phone}</span>
                         </div>
                     </div>
                 </section>

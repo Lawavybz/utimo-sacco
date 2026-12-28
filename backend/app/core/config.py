@@ -18,6 +18,13 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
     ML_SERVICE_URL: str = "http://127.0.0.1:8001"
+    
+    OTP_PROVIDER: str = "dev"
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_NAME: str = "Utimo SACCO"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

@@ -1,89 +1,114 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
     Bell,
-    Calendar,
     CheckCheck,
-    Info,
+    Loader2,
     Megaphone,
-    ShieldAlert,
+    RefreshCw,
 } from "lucide-react";
 import MemberLayout from "../../components/MemberLayout";
+import AlertBanner from "../../components/alerts/AlertBanner";
+import { apiRequest } from "../../api/client";
+import { useToast } from "../../context/ToastContext";
 
-const INITIAL_NOTICES = [
-    {
-        id: "NTC-2026-041",
-        category: "Meeting Notice",
-        date: "24 Dec 2026",
-        title: "Annual General Meeting (AGM) — 18 Jan 2027",
-        body: "All active members are invited to the 2027 AGM at Kikuyu Social Hall starting 9:00 AM. Agenda includes 2026 dividend declaration and Route 105 fleet expansion.",
-        unread: true,
-        icon: "calendar",
-    },
-    {
-        id: "NTC-2026-039",
-        category: "Matatu Update",
-        date: "21 Dec 2026",
-        title: "NTSA & PSV Sticker Renewal Reminder",
-        body: "Operators on Route 105 with stickers expiring in Q1 2027 should submit renewed PSV insurance copies at the Kikuyu SACCO desk before 10 Jan 2027.",
-        unread: true,
-        icon: "alert",
-    },
-    {
-        id: "NTC-2026-034",
-        category: "Policy Update",
-        date: "15 Dec 2026",
-        title: "2027 Share Capital & Loan Multiplier Update",
-        body: "Members with at least KSh 100,000 in Share Capital remain eligible for up to 3× savings on Development Loans.",
-        unread: false,
-        icon: "info",
-    },
-    {
-        id: "NTC-2026-030",
-        category: "Announcement",
-        date: "10 Dec 2026",
-        title: "Festive Season Office Hours",
-        body: "The Kikuyu Town and River Road member desks will operate 8:30 AM – 1:00 PM on 24 Dec and 31 Dec, and remain closed on public holidays. Normal hours resume on 04 Jan 2027.",
-        unread: false,
-        icon: "megaphone",
-    },
-];
+const FILTERS = ["All", "Unread", "Read"];
 
-const FILTERS = ["All", "Unread", "Meeting Notice", "Matatu Update", "Policy Update", "Announcement"];
+function formatDate(dateValue) {
+    if (!dateValue) return "—";
+    const d = new Date(dateValue);
+    if (Number.isNaN(d.getTime())) return String(dateValue);
+    return d.toLocaleDateString("en-KE", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+    });
+}
 
-function NoticeIcon({ type }) {
-    if (type === "calendar") {
-        return <Calendar className="w-4 h-4 text-[#1D5BB8] dark:text-blue-400" />;
-    }
-    if (type === "alert") {
-        return <ShieldAlert className="w-4 h-4 text-[#9B4500] dark:text-amber-400" />;
-    }
-    if (type === "info") {
-        return <Info className="w-4 h-4 text-[#006399] dark:text-sky-400" />;
-    }
-    return <Megaphone className="w-4 h-4 text-[#006D30] dark:text-green-400" />;
+function formatAudience(audience) {
+    if (audience === "ALL_MEMBERS") return "All Members";
+    if (audience === "MEMBERS") return "Members";
+    if (audience === "ROLE") return "Member Bulletin";
+    return "SACCO Notice";
 }
 
 export default function MemberNoticesPage() {
-    const [notices, setNotices] = useState(INITIAL_NOTICES);
+    const toast = useToast();
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [notices, setNotices] = useState([]);
+    const [unreadCount, setUnreadCount] = useState(0);
     const [activeFilter, setActiveFilter] = useState("All");
+    const [markingId, setMarkingId] = useState(null);
+    const [markingAll, setMarkingAll] = useState(false);
 
-    const unreadCount = notices.filter((n) => n.unread).length;
-
-    const filteredNotices = notices.filter((notice) => {
-        if (activeFilter === "All") return true;
-        if (activeFilter === "Unread") return notice.unread;
-        return notice.category === activeFilter;
-    });
-
-    const markAsRead = (id) => {
-        setNotices((prev) =>
-            prev.map((n) => (n.id === id ? { ...n, unread: false } : n))
-        );
+    const fetchNotices = async () => {
+        setLoading(true);
+        setError("");
+        try {
+            const data = await apiRequest("/api/members/me/notices");
+            const items = Array.isArray(data?.items) ? data.items : [];
+            setNotices(items);
+            setUnreadCount(
+                typeof data?.unread_count === "number"
+                    ? data.unread_count
+                    : items.filter((n) => n.unread).length
+            );
+        } catch (err) {
+            const msg = err?.message || "Failed to load notices.";
+            setError(msg);
+            toast.error("Load failed", msg);
+        } finally {
+            setLoading(false);
+        }
     };
 
-    const markAllAsRead = () => {
-        setNotices((prev) => prev.map((n) => ({ ...n, unread: false })));
+    useEffect(() => {
+        fetchNotices();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const filteredNotices = notices.filter((notice) => {
+        if (activeFilter === "Unread") return notice.unread;
+        if (activeFilter === "Read") return !notice.unread;
+        return true;
+    });
+
+    const markAsRead = async (noticeId) => {
+        setMarkingId(noticeId);
+        try {
+            await apiRequest(`/api/members/me/notices/${noticeId}/read`, {
+                method: "POST",
+            });
+            setNotices((prev) =>
+                prev.map((n) =>
+                    n.notice_id === noticeId ? { ...n, unread: false } : n
+                )
+            );
+            setUnreadCount((prev) => Math.max(0, prev - 1));
+            window.dispatchEvent(new Event("utimo:member-counts-updated"));
+        } catch (err) {
+            toast.error("Could not update notice", err?.message || "Try again.");
+        } finally {
+            setMarkingId(null);
+        }
+    };
+
+    const markAllAsRead = async () => {
+        setMarkingAll(true);
+        try {
+            await apiRequest("/api/members/me/notices/read-all", {
+                method: "POST",
+            });
+            setNotices((prev) => prev.map((n) => ({ ...n, unread: false })));
+            setUnreadCount(0);
+            toast.success("All caught up", "All notices marked as read.");
+            window.dispatchEvent(new Event("utimo:member-counts-updated"));
+        } catch (err) {
+            toast.error("Could not update notices", err?.message || "Try again.");
+        } finally {
+            setMarkingAll(false);
+        }
     };
 
     return (
@@ -93,36 +118,61 @@ export default function MemberNoticesPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            <Link to="/member" className="hover:text-[#1D5BB8] dark:hover:text-blue-400">
+                            <Link
+                                to="/member"
+                                className="hover:text-[#1D5BB8] dark:hover:text-blue-400"
+                            >
                                 Home
                             </Link>{" "}
                             <span className="mx-1">›</span>
-                            <span className="font-semibold text-[#0F294A] dark:text-white">Notices</span>
+                            <span className="font-semibold text-[#0F294A] dark:text-white">
+                                Notices
+                            </span>
                         </p>
                         <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-                            Announcements, meeting notices, policy updates, and route bulletins.
+                            Official SACCO announcements, meeting notices, and policy updates.
                         </p>
                     </div>
 
-                    <div className="flex items-center gap-2.5">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F0FA] dark:bg-blue-950/60 px-3 py-1 text-xs font-semibold text-[#002E6A] dark:text-blue-300">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F0FA] dark:bg-blue-950/60 px-3 py-1 text-xs font-semibold text-[#002E6A] dark:text-blue-300 tabular-nums">
                             <Bell className="w-3.5 h-3.5" />
                             {unreadCount} Unread
                         </span>
+                        <button
+                            type="button"
+                            onClick={fetchNotices}
+                            disabled={loading}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-[#0F294A] dark:text-white transition-colors"
+                        >
+                            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                            Refresh
+                        </button>
                         {unreadCount > 0 && (
                             <button
                                 type="button"
                                 onClick={markAllAsRead}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-[#0F294A] dark:text-white transition-colors"
+                                disabled={markingAll}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 px-3 py-1.5 text-xs font-semibold text-[#0F294A] dark:text-white transition-colors"
                             >
                                 <CheckCheck className="w-3.5 h-3.5" />
-                                Mark all read
+                                {markingAll ? "Marking…" : "Mark all read"}
                             </button>
                         )}
                     </div>
                 </div>
 
-                {/* Category Filter Pills */}
+                {error && (
+                    <AlertBanner
+                        type="error"
+                        title="Could not load notices"
+                        message={error}
+                        dismissible
+                        onDismiss={() => setError("")}
+                    />
+                )}
+
+                {/* Filter Pills */}
                 <div className="flex flex-wrap gap-2">
                     {FILTERS.map((filter) => {
                         const isActive = activeFilter === filter;
@@ -131,7 +181,7 @@ export default function MemberNoticesPage() {
                                 key={filter}
                                 type="button"
                                 onClick={() => setActiveFilter(filter)}
-                                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${isActive
+                                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${isActive
                                         ? "bg-[#1D5BB8] text-white"
                                         : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600"
                                     }`}
@@ -143,15 +193,28 @@ export default function MemberNoticesPage() {
                 </div>
 
                 {/* Notice Cards */}
-                <div className="space-y-3">
-                    {filteredNotices.length === 0 ? (
-                        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-                            No notices match this filter.
-                        </div>
-                    ) : (
-                        filteredNotices.map((notice) => (
+                {loading ? (
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
+                        <Loader2 className="w-6 h-6 animate-spin text-[#1D5BB8]" />
+                        <p className="text-sm">Loading notices…</p>
+                    </div>
+                ) : filteredNotices.length === 0 ? (
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center space-y-2">
+                        <Megaphone className="w-7 h-7 mx-auto text-slate-400" />
+                        <p className="text-sm font-semibold text-[#0F294A] dark:text-white">
+                            {notices.length === 0
+                                ? "No published notices right now"
+                                : "No notices match this filter"}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Official SACCO announcements posted for members will appear here.
+                        </p>
+                    </div>
+                ) : (
+                    <div className="space-y-3">
+                        {filteredNotices.map((notice) => (
                             <article
-                                key={notice.id}
+                                key={notice.notice_id}
                                 className={`rounded-xl border p-5 transition-colors ${notice.unread
                                         ? "border-[#1D5BB8]/50 bg-[#E6F0FA]/30 dark:bg-blue-950/20"
                                         : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
@@ -160,9 +223,17 @@ export default function MemberNoticesPage() {
                                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                                     <div className="flex items-center gap-2 text-xs font-semibold">
                                         {notice.unread && (
-                                            <span className="h-2 w-2 rounded-full bg-[#1D5BB8]" aria-hidden="true" />
+                                            <span
+                                                className="h-2 w-2 rounded-full bg-[#1D5BB8]"
+                                                aria-hidden="true"
+                                            />
                                         )}
-                                        <NoticeIcon type={notice.icon} />
+                                        <Megaphone
+                                            className={`w-4 h-4 ${notice.unread
+                                                    ? "text-[#1D5BB8] dark:text-blue-400"
+                                                    : "text-[#006D30] dark:text-green-400"
+                                                }`}
+                                        />
                                         <span
                                             className={
                                                 notice.unread
@@ -170,18 +241,20 @@ export default function MemberNoticesPage() {
                                                     : "text-slate-500 dark:text-slate-400"
                                             }
                                         >
-                                            {notice.unread ? `Unread · ${notice.category}` : notice.category}
+                                            {notice.unread
+                                                ? `Unread · ${formatAudience(notice.audience)}`
+                                                : formatAudience(notice.audience)}
                                         </span>
                                     </div>
                                     <span className="text-xs text-slate-500 dark:text-slate-400">
-                                        {notice.date}
+                                        {formatDate(notice.publish_at || notice.created_at)}
                                     </span>
                                 </div>
 
                                 <h2 className="text-base font-bold text-[#0F294A] dark:text-white">
                                     {notice.title}
                                 </h2>
-                                <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                                <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
                                     {notice.body}
                                 </p>
 
@@ -189,17 +262,20 @@ export default function MemberNoticesPage() {
                                     <div className="mt-3 pt-3 border-t border-slate-200/70 dark:border-slate-800 flex justify-end">
                                         <button
                                             type="button"
-                                            onClick={() => markAsRead(notice.id)}
-                                            className="text-xs font-semibold text-[#1D5BB8] dark:text-blue-400 hover:underline"
+                                            disabled={markingId === notice.notice_id}
+                                            onClick={() => markAsRead(notice.notice_id)}
+                                            className="text-xs font-semibold text-[#1D5BB8] dark:text-blue-400 hover:underline disabled:opacity-60"
                                         >
-                                            Mark as read
+                                            {markingId === notice.notice_id
+                                                ? "Saving…"
+                                                : "Mark as read"}
                                         </button>
                                     </div>
                                 )}
                             </article>
-                        ))
-                    )}
-                </div>
+                        ))}
+                    </div>
+                )}
             </div>
         </MemberLayout>
     );

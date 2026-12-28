@@ -1,25 +1,29 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-    CheckCircle2,
     ChevronDown,
     Clock,
     HelpCircle,
+    Loader2,
     Mail,
     MapPin,
+    MessageSquare,
     Phone,
+    RefreshCw,
     Send,
 } from "lucide-react";
 import MemberLayout from "../../components/MemberLayout";
+import AlertBanner from "../../components/alerts/AlertBanner";
+import { apiRequest } from "../../api/client";
+import { useToast } from "../../context/ToastContext";
 
-const INITIAL_REQUESTS = [
-    {
-        id: "SUP-2026-0142",
-        topic: "Missing or Incorrect Transaction",
-        title: "Missing Daily Contribution — 18 Dec 2026",
-        updated: "Updated 24 Dec 2026 · Reconciling M-Pesa receipt",
-        status: "In Progress",
-    },
+const CATEGORY_OPTIONS = [
+    { value: "MISSING_CONTRIBUTION", label: "Missing or Incorrect Contribution" },
+    { value: "BALANCE_QUESTION", label: "Savings / Share Balance Question" },
+    { value: "LOAN_APPLICATION", label: "Loan Application / Guarantor Help" },
+    { value: "REPAYMENT", label: "Loan Repayment Query" },
+    { value: "PROFILE_UPDATE", label: "Profile or Vehicle Update" },
+    { value: "OTHER", label: "General Inquiry / Other" },
 ];
 
 const FAQS = [
@@ -33,37 +37,151 @@ const FAQS = [
     },
     {
         q: "How long does a loan application review take?",
-        a: "Standard applications are reviewed within 3–5 working days once all required documents and guarantor consent forms are submitted.",
+        a: "Standard applications are reviewed within 3–5 working days once all required guarantor details and supporting records are submitted.",
     },
 ];
 
+function formatDate(dateValue) {
+    if (!dateValue) return "—";
+    const d = new Date(dateValue);
+    if (Number.isNaN(d.getTime())) return String(dateValue);
+    return d.toLocaleString("en-KE", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+}
+
+function formatLabel(value) {
+    if (!value) return "—";
+    return value
+        .toLowerCase()
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function getStatusBadge(status) {
+    switch (status) {
+        case "RESOLVED":
+        case "CLOSED":
+            return "bg-[#DCFCE7] text-[#006D30] dark:bg-green-950/60 dark:text-green-300";
+        case "IN_PROGRESS":
+            return "bg-[#E0F2FE] text-[#006399] dark:bg-sky-950/60 dark:text-sky-300";
+        case "WAITING_FOR_MEMBER":
+        case "OPEN":
+        default:
+            return "bg-[#FEF3C7] text-[#9B4500] dark:bg-amber-950/60 dark:text-amber-300";
+    }
+}
+
 export default function MemberHelpPage() {
-    const [topic, setTopic] = useState("Missing or Incorrect Transaction");
-    const [reference, setReference] = useState("");
+    const toast = useToast();
+
+    const [category, setCategory] = useState("MISSING_CONTRIBUTION");
+    const [subject, setSubject] = useState("");
     const [message, setMessage] = useState("");
-    const [requests, setRequests] = useState(INITIAL_REQUESTS);
+    const [submitting, setSubmitting] = useState(false);
+    const [formError, setFormError] = useState("");
     const [submittedNotice, setSubmittedNotice] = useState("");
+
+    const [loadingRequests, setLoadingRequests] = useState(true);
+    const [requestsError, setRequestsError] = useState("");
+    const [requests, setRequests] = useState([]);
+    const [expandedRequestId, setExpandedRequestId] = useState(null);
+    const [replyDrafts, setReplyDrafts] = useState({});
+    const [sendingReplyId, setSendingReplyId] = useState(null);
+
     const [openFaq, setOpenFaq] = useState(0);
 
-    const handleSubmit = (e) => {
+    const fetchRequests = async () => {
+        setLoadingRequests(true);
+        setRequestsError("");
+        try {
+            const data = await apiRequest("/api/members/me/support-requests");
+            const items = Array.isArray(data?.items) ? data.items : [];
+            setRequests(items);
+            if (items.length > 0) {
+                setExpandedRequestId((prev) =>
+                    items.some((r) => r.support_request_id === prev)
+                        ? prev
+                        : items[0].support_request_id
+                );
+            }
+        } catch (err) {
+            const msg = err?.message || "Failed to load your support requests.";
+            setRequestsError(msg);
+        } finally {
+            setLoadingRequests(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchRequests();
+    }, []);
+
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!message.trim()) return;
+        setFormError("");
+        setSubmittedNotice("");
 
-        const newId = `SUP-2026-${String(143 + requests.length).padStart(4, "0")}`;
-        const newRequest = {
-            id: newId,
-            topic,
-            title: reference.trim()
-                ? `${topic} (${reference.trim()})`
-                : topic,
-            updated: "Submitted 25 Dec 2026 · Awaiting SACCO desk review",
-            status: "Open",
-        };
+        if (subject.trim().length < 3) {
+            setFormError("Please enter a short subject (at least 3 characters).");
+            return;
+        }
+        if (message.trim().length < 5) {
+            setFormError("Please describe your issue in a bit more detail.");
+            return;
+        }
 
-        setRequests((prev) => [newRequest, ...prev]);
-        setSubmittedNotice(`Support request ${newId} has been logged with the SACCO desk.`);
-        setReference("");
-        setMessage("");
+        setSubmitting(true);
+        try {
+            const res = await apiRequest("/api/members/me/support-requests", {
+                method: "POST",
+                body: JSON.stringify({
+                    category,
+                    subject: subject.trim(),
+                    message: message.trim(),
+                }),
+            });
+
+            const noticeText = `Support request ${res.request_number} has been logged with the SACCO desk.`;
+            setSubmittedNotice(noticeText);
+            toast.success("Request sent", noticeText);
+            setSubject("");
+            setMessage("");
+            await fetchRequests();
+            if (res.support_request_id) {
+                setExpandedRequestId(res.support_request_id);
+            }
+        } catch (err) {
+            const msg = err?.message || "Could not submit your support request.";
+            setFormError(msg);
+            toast.error("Submission failed", msg);
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handleSendReply = async (requestId) => {
+        const text = (replyDrafts[requestId] || "").trim();
+        if (!text) return;
+
+        setSendingReplyId(requestId);
+        try {
+            await apiRequest(`/api/members/me/support-requests/${requestId}/messages`, {
+                method: "POST",
+                body: JSON.stringify({ message: text }),
+            });
+            setReplyDrafts((prev) => ({ ...prev, [requestId]: "" }));
+            toast.success("Reply sent", "Your message was added to the request.");
+            await fetchRequests();
+        } catch (err) {
+            toast.error("Could not send reply", err?.message || "Try again.");
+        } finally {
+            setSendingReplyId(null);
+        }
     };
 
     return (
@@ -71,7 +189,10 @@ export default function MemberHelpPage() {
             <div className="space-y-5 max-w-5xl">
                 {/* Breadcrumb */}
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                    <Link to="/member" className="hover:text-[#1D5BB8] dark:hover:text-blue-400">
+                    <Link
+                        to="/member"
+                        className="hover:text-[#1D5BB8] dark:hover:text-blue-400"
+                    >
                         Home
                     </Link>{" "}
                     <span className="mx-1">›</span>
@@ -81,7 +202,7 @@ export default function MemberHelpPage() {
                 </p>
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                    {/* Left Column: Support Request Form */}
+                    {/* Left Column: Support Request Form & FAQs */}
                     <div className="lg:col-span-7 space-y-5">
                         <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-4">
                             <div>
@@ -89,51 +210,59 @@ export default function MemberHelpPage() {
                                     Submit a Support Request
                                 </h2>
                                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                    Report a missing transaction, ask about a loan repayment, or request
-                                    member assistance.
+                                    Report a missing transaction, ask about a loan repayment, or request member assistance.
                                 </p>
                             </div>
 
+                            {formError && (
+                                <AlertBanner
+                                    type="error"
+                                    title="Could not send request"
+                                    message={formError}
+                                    dismissible
+                                    onDismiss={() => setFormError("")}
+                                />
+                            )}
+
                             {submittedNotice && (
-                                <div className="flex items-center gap-2 rounded-lg border border-green-200 dark:border-green-900/50 bg-green-50 dark:bg-green-950/40 px-3.5 py-2.5 text-xs text-[#006D30] dark:text-green-300">
-                                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                                    <span>{submittedNotice}</span>
-                                </div>
+                                <AlertBanner
+                                    type="success"
+                                    title="Support request logged"
+                                    message={submittedNotice}
+                                    dismissible
+                                    onDismiss={() => setSubmittedNotice("")}
+                                />
                             )}
 
                             <form onSubmit={handleSubmit} className="space-y-4">
                                 <div>
                                     <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                                        Topic
+                                        Category
                                     </label>
                                     <select
-                                        value={topic}
-                                        onChange={(e) => setTopic(e.target.value)}
+                                        value={category}
+                                        onChange={(e) => setCategory(e.target.value)}
                                         className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm text-[#0F294A] dark:text-white focus:border-[#1D5BB8] focus:outline-none focus:ring-2 focus:ring-[#1D5BB8]/20"
                                     >
-                                        <option value="Missing or Incorrect Transaction">
-                                            Missing or Incorrect Transaction
-                                        </option>
-                                        <option value="Loan Repayment Query">Loan Repayment Query</option>
-                                        <option value="Loan Application / Document Help">
-                                            Loan Application / Document Help
-                                        </option>
-                                        <option value="Profile or Vehicle Update">
-                                            Profile or Vehicle Update
-                                        </option>
-                                        <option value="General Inquiry">General Inquiry</option>
+                                        {CATEGORY_OPTIONS.map((opt) => (
+                                            <option key={opt.value} value={opt.value}>
+                                                {opt.label}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
 
                                 <div>
                                     <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                                        Related Reference (Optional)
+                                        Subject <span className="text-[#BF0715]">*</span>
                                     </label>
                                     <input
                                         type="text"
-                                        value={reference}
-                                        onChange={(e) => setReference(e.target.value)}
-                                        placeholder="e.g. SAV-2026-4418 or LN-2025-0284"
+                                        required
+                                        maxLength={180}
+                                        value={subject}
+                                        onChange={(e) => setSubject(e.target.value)}
+                                        placeholder="e.g. Missing contribution for KDA 482B on 18 Dec"
                                         className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm text-[#0F294A] dark:text-white focus:border-[#1D5BB8] focus:outline-none focus:ring-2 focus:ring-[#1D5BB8]/20"
                                     />
                                 </div>
@@ -155,10 +284,15 @@ export default function MemberHelpPage() {
                                 <div className="flex justify-end">
                                     <button
                                         type="submit"
-                                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#1D5BB8] hover:bg-[#004395] px-5 py-2.5 text-sm font-semibold text-white transition-colors"
+                                        disabled={submitting}
+                                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#1D5BB8] hover:bg-[#004395] disabled:opacity-60 px-5 py-2.5 text-sm font-semibold text-white transition-colors"
                                     >
-                                        <Send className="w-4 h-4" />
-                                        Send Support Request
+                                        {submitting ? (
+                                            <Loader2 className="w-4 h-4 animate-spin" />
+                                        ) : (
+                                            <Send className="w-4 h-4" />
+                                        )}
+                                        {submitting ? "Sending…" : "Send Support Request"}
                                     </button>
                                 </div>
                             </form>
@@ -201,7 +335,7 @@ export default function MemberHelpPage() {
                         </section>
                     </div>
 
-                    {/* Right Column: Member Desk Contact & My Support Requests */}
+                    {/* Right Column: Contact & My Support Requests */}
                     <div className="lg:col-span-5 space-y-5">
                         <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-3.5">
                             <h3 className="text-sm font-bold text-[#0F294A] dark:text-white">
@@ -215,7 +349,9 @@ export default function MemberHelpPage() {
                                         <p className="font-semibold text-[#0F294A] dark:text-white tabular-nums">
                                             +254 700 412 800
                                         </p>
-                                        <p className="text-slate-500 dark:text-slate-400">Mon–Fri, 8am–5pm</p>
+                                        <p className="text-slate-500 dark:text-slate-400">
+                                            Mon–Fri, 8am–5pm
+                                        </p>
                                     </div>
                                 </div>
 
@@ -234,44 +370,162 @@ export default function MemberHelpPage() {
                         </section>
 
                         <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-3">
-                            <div className="flex items-center justify-between">
+                            <div className="flex items-center justify-between gap-2">
                                 <h3 className="text-sm font-bold text-[#0F294A] dark:text-white">
                                     My Support Requests
                                 </h3>
-                                <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                                    {requests.length} total
-                                </span>
+                                <button
+                                    type="button"
+                                    onClick={fetchRequests}
+                                    disabled={loadingRequests}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1D5BB8] dark:text-blue-400 hover:underline"
+                                >
+                                    <RefreshCw
+                                        className={`w-3 h-3 ${loadingRequests ? "animate-spin" : ""
+                                            }`}
+                                    />
+                                    Refresh
+                                </button>
                             </div>
 
-                            <div className="space-y-3">
-                                {requests.map((req) => (
-                                    <div
-                                        key={req.id}
-                                        className="rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/40 p-3.5 space-y-1"
-                                    >
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="text-[11px] font-bold tabular-nums text-slate-600 dark:text-slate-300">
-                                                {req.id}
-                                            </span>
-                                            <span
-                                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${req.status === "In Progress"
-                                                        ? "bg-[#E0F2FE] text-[#006399] dark:bg-sky-950/60 dark:text-sky-300"
-                                                        : "bg-[#FEF3C7] text-[#9B4500] dark:bg-amber-950/60 dark:text-amber-300"
-                                                    }`}
+                            {requestsError && (
+                                <AlertBanner
+                                    type="error"
+                                    title="Could not load requests"
+                                    message={requestsError}
+                                />
+                            )}
+
+                            {loadingRequests ? (
+                                <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                                    <Loader2 className="w-4 h-4 animate-spin text-[#1D5BB8]" />
+                                    Loading requests…
+                                </div>
+                            ) : requests.length === 0 ? (
+                                <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                                    You haven't submitted any support requests yet.
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {requests.map((req) => {
+                                        const isExpanded =
+                                            expandedRequestId === req.support_request_id;
+                                        const messages = Array.isArray(req.messages)
+                                            ? req.messages
+                                            : [];
+                                        return (
+                                            <div
+                                                key={req.support_request_id}
+                                                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/40 overflow-hidden"
                                             >
-                                                {req.status}
-                                            </span>
-                                        </div>
-                                        <p className="text-xs font-semibold text-[#0F294A] dark:text-white">
-                                            {req.title}
-                                        </p>
-                                        <p className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                            <Clock className="w-3 h-3 shrink-0" />
-                                            {req.updated}
-                                        </p>
-                                    </div>
-                                ))}
-                            </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setExpandedRequestId(
+                                                            isExpanded
+                                                                ? null
+                                                                : req.support_request_id
+                                                        )
+                                                    }
+                                                    className="w-full text-left p-3.5 space-y-1 hover:bg-slate-100/60 dark:hover:bg-slate-800/70 transition-colors"
+                                                >
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-[11px] font-bold tabular-nums text-slate-600 dark:text-slate-300">
+                                                            {req.request_number}
+                                                        </span>
+                                                        <span
+                                                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${getStatusBadge(
+                                                                req.status
+                                                            )}`}
+                                                        >
+                                                            {formatLabel(req.status)}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-xs font-semibold text-[#0F294A] dark:text-white">
+                                                        {req.subject}
+                                                    </p>
+                                                    <p className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                                                        <span className="inline-flex items-center gap-1">
+                                                            <Clock className="w-3 h-3 shrink-0" />
+                                                            {formatDate(req.updated_at)}
+                                                        </span>
+                                                        <span className="inline-flex items-center gap-1">
+                                                            <MessageSquare className="w-3 h-3" />
+                                                            {messages.length}
+                                                        </span>
+                                                    </p>
+                                                </button>
+
+                                                {isExpanded && (
+                                                    <div className="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 space-y-2.5">
+                                                        <div className="max-h-48 overflow-y-auto space-y-2">
+                                                            {messages.map((m) => (
+                                                                <div
+                                                                    key={m.support_request_message_id}
+                                                                    className={`rounded-lg px-3 py-2 text-xs ${m.from_member
+                                                                            ? "bg-[#E6F0FA] dark:bg-blue-950/50 text-[#0F294A] dark:text-blue-100 ml-4"
+                                                                            : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 mr-4"
+                                                                        }`}
+                                                                >
+                                                                    <p className="whitespace-pre-line">
+                                                                        {m.message}
+                                                                    </p>
+                                                                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                                                                        {m.from_member
+                                                                            ? "You"
+                                                                            : "SACCO Support"}{" "}
+                                                                        · {formatDate(m.created_at)}
+                                                                    </p>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+
+                                                        {req.status !== "CLOSED" && (
+                                                            <div className="flex gap-2 pt-1">
+                                                                <input
+                                                                    type="text"
+                                                                    value={
+                                                                        replyDrafts[
+                                                                        req.support_request_id
+                                                                        ] || ""
+                                                                    }
+                                                                    onChange={(e) =>
+                                                                        setReplyDrafts((prev) => ({
+                                                                            ...prev,
+                                                                            [req.support_request_id]:
+                                                                                e.target.value,
+                                                                        }))
+                                                                    }
+                                                                    placeholder="Write a follow-up reply..."
+                                                                    className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs text-[#0F294A] dark:text-white focus:border-[#1D5BB8] focus:outline-none"
+                                                                />
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={
+                                                                        sendingReplyId ===
+                                                                        req.support_request_id
+                                                                    }
+                                                                    onClick={() =>
+                                                                        handleSendReply(
+                                                                            req.support_request_id
+                                                                        )
+                                                                    }
+                                                                    className="rounded-lg bg-[#1D5BB8] hover:bg-[#004395] disabled:opacity-60 px-3 py-1.5 text-xs font-semibold text-white"
+                                                                >
+                                                                    {sendingReplyId ===
+                                                                        req.support_request_id
+                                                                        ? "…"
+                                                                        : "Reply"}
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </section>
                     </div>
                 </div>

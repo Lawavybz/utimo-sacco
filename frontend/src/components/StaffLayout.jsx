@@ -3,6 +3,7 @@ import Sidebar from "./Sidebar";
 import Navbar from "./Navbar";
 import PageHeader from "./PageHeader";
 import Footer from "./Footer";
+import { getDisplayUser } from "../api/client";
 
 export default function StaffLayout({
     title = "Dashboard",
@@ -10,10 +11,14 @@ export default function StaffLayout({
     breadcrumbs = [{ label: "Dashboard", path: "/admin/dashboard" }],
     subtitle,
     headerActions,
-    user = { name: "Beatrice Njeri", role: "Administrator", initials: "BN" },
+    user,
     onSearch,
     children,
 }) {
+    const activeUser =
+        user ||
+        getDisplayUser({ name: "Administrator", role: "Staff", initials: "AD" });
+
     // Open by default on desktop (>= 1024px), closed on mobile
     const [sidebarOpen, setSidebarOpen] = useState(() =>
         typeof window !== "undefined" ? window.innerWidth >= 1024 : true
@@ -45,7 +50,7 @@ export default function StaffLayout({
             <Sidebar
                 isOpen={sidebarOpen}
                 onClose={() => setSidebarOpen(false)}
-                user={user}
+                user={activeUser}
             />
 
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -55,7 +60,7 @@ export default function StaffLayout({
                     onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
                     isDark={isDark}
                     onToggleTheme={() => setIsDark((prev) => !prev)}
-                    user={user}
+                    user={activeUser}
                     onSearch={onSearch}
                 />
 

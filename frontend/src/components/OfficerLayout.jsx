@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { ChevronDown, Landmark, LogOut, X } from "lucide-react";
 import Navbar from "./Navbar";
 import PageHeader from "./PageHeader";
 import Footer from "./Footer";
-import { OFFICER_INFO, OFFICER_NAV_GROUPS } from "../config/officerNav";
+import { OFFICER_NAV_GROUPS } from "../config/officerNav";
+import { apiRequest, getDisplayUser, logoutSession } from "../api/client";
+import { useToast } from "../context/ToastContext";
 
 export default function OfficerLayout({
     title = "Credit Dashboard",
@@ -12,12 +14,32 @@ export default function OfficerLayout({
     breadcrumbs = [{ label: "Credit Dashboard", path: "/officer" }],
     subtitle,
     headerActions,
-    user = OFFICER_INFO,
+    user,
     onSearch,
     children,
 }) {
     const location = useLocation();
     const navigate = useNavigate();
+    const toast = useToast();
+    const [loggingOut, setLoggingOut] = useState(false);
+
+    // Live counts (start at 0 so hardcoded badges / red dot never flash)
+    const [counts, setCounts] = useState({
+        queue: 0,
+        more_info_needed: 0,
+        awaiting_committee: 0,
+        active_loans: 0,
+        risk_alerts: 0,
+        unread_notifications: 0,
+    });
+
+    const activeUser =
+        user ||
+        getDisplayUser({
+            name: "Credit Officer",
+            role: "Credit Officer",
+            initials: "CO",
+        });
 
     const [sidebarOpen, setSidebarOpen] = useState(() =>
         typeof window !== "undefined" ? window.innerWidth >= 1024 : true
@@ -34,6 +56,24 @@ export default function OfficerLayout({
         if (typeof window === "undefined") return false;
         return localStorage.getItem("utimo-theme") === "dark";
     });
+
+    const fetchLiveCounts = useCallback(async () => {
+        try {
+            const data = await apiRequest("/api/officer/dashboard");
+            if (data?.counts) {
+                setCounts({
+                    queue: Number(data.counts.queue) || 0,
+                    more_info_needed: Number(data.counts.more_info_needed) || 0,
+                    awaiting_committee: Number(data.counts.awaiting_committee) || 0,
+                    active_loans: Number(data.counts.active_loans) || 0,
+                    risk_alerts: Number(data.counts.risk_alerts) || 0,
+                    unread_notifications: Number(data.counts.unread_notifications) || 0,
+                });
+            }
+        } catch {
+            // Keep counts at 0 cleanly on error
+        }
+    }, []);
 
     useEffect(() => {
         document.title = `${title} — Utimo SACCO Credit Officer Desk`;
@@ -57,8 +97,36 @@ export default function OfficerLayout({
         if (match) setOpenGroupId(match.id);
     }, [location.pathname]);
 
+    useEffect(() => {
+        fetchLiveCounts();
+    }, [location.pathname, fetchLiveCounts]);
+
+    useEffect(() => {
+        const handler = () => fetchLiveCounts();
+        window.addEventListener("utimo:officer-counts-updated", handler);
+        return () =>
+            window.removeEventListener("utimo:officer-counts-updated", handler);
+    }, [fetchLiveCounts]);
+
+    const getDynamicBadge = (path) => {
+        if (!path) return 0;
+        if (path === "/officer/queue") return counts.queue;
+        if (path === "/officer/notifications") return counts.unread_notifications;
+        if (path === "/officer/risk") return counts.risk_alerts;
+        if (path === "/officer/active-loans") return counts.active_loans;
+        return 0;
+    };
+
     const handleNavClick = () => {
         if (window.innerWidth < 1024) setSidebarOpen(false);
+    };
+
+    const handleLogout = async () => {
+        if (loggingOut) return;
+        setLoggingOut(true);
+        const redirectTo = await logoutSession("/staff-login");
+        toast.info("Signed Out", "Your session has been ended safely.");
+        navigate(redirectTo || "/staff-login", { replace: true });
     };
 
     return (
@@ -73,7 +141,7 @@ export default function OfficerLayout({
                     }`}
             />
 
-            {/* Officer Sidebar (Uniform #0F294A theme) */}
+            {/* Officer Sidebar */}
             <aside
                 className={`fixed top-0 left-0 z-50 flex h-screen flex-col bg-[#0F294A] text-[#EBF1FF] transition-all duration-300 ease-in-out lg:static lg:z-30 ${sidebarOpen
                         ? "w-64 translate-x-0"
@@ -116,6 +184,7 @@ export default function OfficerLayout({
                         const Icon = group.icon;
 
                         if (!group.items) {
+                            const liveBadge = getDynamicBadge(group.path);
                             return (
                                 <NavLink
                                     key={group.id}
@@ -133,19 +202,21 @@ export default function OfficerLayout({
                                         <>
                                             <span className="flex min-w-0 items-center gap-3">
                                                 <Icon
-                                                    className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-[#1D5BB8]" : "text-[#95ACD4]"
+                                                    className={`h-[18px] w-[18px] shrink-0 ${isActive
+                                                            ? "text-[#1D5BB8]"
+                                                            : "text-[#95ACD4]"
                                                         }`}
                                                 />
                                                 <span className="truncate">{group.label}</span>
                                             </span>
-                                            {group.badge > 0 && (
+                                            {liveBadge > 0 && (
                                                 <span
                                                     className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold ${isActive
                                                             ? "bg-[#1D5BB8] text-white"
                                                             : "bg-[#1D5BB8]/30 text-[#EBF1FF]"
                                                         }`}
                                                 >
-                                                    {group.badge}
+                                                    {liveBadge}
                                                 </span>
                                             )}
                                         </>
@@ -164,7 +235,9 @@ export default function OfficerLayout({
                                 <button
                                     type="button"
                                     onClick={() =>
-                                        setOpenGroupId((prev) => (prev === group.id ? null : group.id))
+                                        setOpenGroupId((prev) =>
+                                            prev === group.id ? null : group.id
+                                        )
                                     }
                                     className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${hasActiveChild
                                             ? "bg-[#183152] text-white"
@@ -188,37 +261,42 @@ export default function OfficerLayout({
                                 >
                                     <div className="overflow-hidden">
                                         <ul className="mt-0.5 ml-5 space-y-0.5 border-l border-white/10 pl-3">
-                                            {group.items.map((item) => (
-                                                <li key={item.path}>
-                                                    <NavLink
-                                                        to={item.path}
-                                                        end
-                                                        onClick={handleNavClick}
-                                                        className={({ isActive }) =>
-                                                            `flex items-center justify-between rounded-md px-2.5 py-2 text-[13px] transition-colors ${isActive
-                                                                ? "bg-[#E6F0FA] font-semibold text-[#002E6A]"
-                                                                : "text-[#C8D6EE] hover:bg-[#183152] hover:text-white"
-                                                            }`
-                                                        }
-                                                    >
-                                                        {({ isActive }) => (
-                                                            <>
-                                                                <span className="truncate">{item.label}</span>
-                                                                {item.badge > 0 && (
-                                                                    <span
-                                                                        className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${isActive
-                                                                                ? "bg-[#1D5BB8] text-white"
-                                                                                : "bg-white/10 text-[#EBF1FF]"
-                                                                            }`}
-                                                                    >
-                                                                        {item.badge}
+                                            {group.items.map((item) => {
+                                                const liveBadge = getDynamicBadge(item.path);
+                                                return (
+                                                    <li key={item.path}>
+                                                        <NavLink
+                                                            to={item.path}
+                                                            end
+                                                            onClick={handleNavClick}
+                                                            className={({ isActive }) =>
+                                                                `flex items-center justify-between rounded-md px-2.5 py-2 text-[13px] transition-colors ${isActive
+                                                                    ? "bg-[#E6F0FA] font-semibold text-[#002E6A]"
+                                                                    : "text-[#C8D6EE] hover:bg-[#183152] hover:text-white"
+                                                                }`
+                                                            }
+                                                        >
+                                                            {({ isActive }) => (
+                                                                <>
+                                                                    <span className="truncate">
+                                                                        {item.label}
                                                                     </span>
-                                                                )}
-                                                            </>
-                                                        )}
-                                                    </NavLink>
-                                                </li>
-                                            ))}
+                                                                    {liveBadge > 0 && (
+                                                                        <span
+                                                                            className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${isActive
+                                                                                    ? "bg-[#1D5BB8] text-white"
+                                                                                    : "bg-white/10 text-[#EBF1FF]"
+                                                                                }`}
+                                                                        >
+                                                                            {liveBadge}
+                                                                        </span>
+                                                                    )}
+                                                                </>
+                                                            )}
+                                                        </NavLink>
+                                                    </li>
+                                                );
+                                            })}
                                         </ul>
                                     </div>
                                 </div>
@@ -232,21 +310,24 @@ export default function OfficerLayout({
                     <div className="flex items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-3">
                             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1D5BB8] text-sm font-semibold text-white">
-                                {user.initials}
+                                {activeUser.initials}
                             </div>
                             <div className="min-w-0 leading-tight">
                                 <p className="truncate text-sm font-semibold text-white">
-                                    {user.name}
+                                    {activeUser.name}
                                 </p>
-                                <p className="truncate text-xs text-[#95ACD4]">{user.role}</p>
+                                <p className="truncate text-xs text-[#95ACD4]">
+                                    {activeUser.role}
+                                </p>
                             </div>
                         </div>
                         <button
                             type="button"
-                            onClick={() => navigate("/staff-login")}
+                            onClick={handleLogout}
+                            disabled={loggingOut}
                             title="Log out"
                             aria-label="Log out"
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#95ACD4] hover:bg-[#BF0715]/20 hover:text-[#FEE2E2]"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#95ACD4] hover:bg-[#BF0715]/20 hover:text-[#FEE2E2] disabled:opacity-50"
                         >
                             <LogOut className="h-[18px] w-[18px]" />
                         </button>
@@ -262,8 +343,8 @@ export default function OfficerLayout({
                     onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
                     isDark={isDark}
                     onToggleTheme={() => setIsDark((prev) => !prev)}
-                    user={user}
-                    notificationCount={4}
+                    user={activeUser}
+                    notificationCount={counts.unread_notifications}
                     onSearch={onSearch}
                     profilePath="/officer/profile"
                     notificationsPath="/officer/notifications"

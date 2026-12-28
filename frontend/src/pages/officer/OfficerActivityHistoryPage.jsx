@@ -1,43 +1,114 @@
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Clock, History } from "lucide-react";
 import OfficerLayout from "../../components/OfficerLayout";
 import OfficerAppTabs from "../../components/OfficerAppTabs";
+import AlertBanner from "../../components/alerts/AlertBanner";
+import { apiRequest } from "../../api/client";
+import { useToast } from "../../context/ToastContext";
 
-const ACTIVITY_EVENTS = [
-    {
-        title: "Risk Assessment Refreshed",
-        time: "26 Dec 2026, 08:14",
-        detail:
-            "Requested by Daniel Kiprop (CR-014). Model Utimo-PD-v2.4.1 returned 11.4% (Low-Moderate).",
-    },
-    {
-        title: "Appraisal Draft Updated",
-        time: "25 Dec 2026, 15:20",
-        detail:
-            "Daniel Kiprop recorded policy notes and proposed KSh 420,000 adjustment.",
-    },
-    {
-        title: "Document Review Completed",
-        time: "24 Dec 2026, 11:45",
-        detail:
-            "Bank statement and repair quote verified; Guarantor #2 consent flagged as missing.",
-    },
-    {
-        title: "Assigned to Credit Officer",
-        time: "23 Dec 2026, 16:05",
-        detail:
-            "Application APP-2026-0891 assigned to Daniel Kiprop (Route 105 Desk).",
-    },
-];
+function formatTimestamp(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString("en-KE", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: "Africa/Nairobi",
+    });
+}
 
-const ASSESSMENT_HISTORY = [
-    { time: "26 Dec 2026, 08:14", model: "v2.4.1", tier: "Low-Moderate (11.4%)", status: "Current" },
-    { time: "24 Dec 2026, 10:02", model: "v2.4.1", tier: "Low-Moderate (12.1%)", status: "Historical" },
-    { time: "23 Dec 2026, 16:08", model: "v2.4.1", tier: "—", status: "Failed" },
-];
+function formatAssessmentStatus(raw, isCurrent) {
+    const val = String(raw || "").toUpperCase();
+    if (val === "FAILED" || val === "ERROR") return "Failed";
+    if (val === "STALE") return "Stale";
+    return isCurrent ? "Current" : "Historical";
+}
 
 export default function OfficerActivityHistoryPage() {
-    const { id = "APP-2026-0891" } = useParams();
+    const { id = "" } = useParams();
+    const toast = useToast();
+
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [events, setEvents] = useState([]);
+    const [assessments, setAssessments] = useState([]);
+
+    const fetchHistory = useCallback(async () => {
+        if (!id) return;
+        setLoading(true);
+        setError("");
+        try {
+            const data = await apiRequest(
+                `/api/officer/applications/${encodeURIComponent(id)}/history`
+            );
+            const rawEvents = Array.isArray(data?.events)
+                ? data.events
+                : Array.isArray(data?.activity)
+                    ? data.activity
+                    : Array.isArray(data?.status_history)
+                        ? data.status_history
+                        : Array.isArray(data?.items)
+                            ? data.items
+                            : [];
+            const rawAssessments = Array.isArray(data?.risk_assessments)
+                ? data.risk_assessments
+                : Array.isArray(data?.assessments)
+                    ? data.assessments
+                    : Array.isArray(data?.assessment_history)
+                        ? data.assessment_history
+                        : [];
+
+            setEvents(
+                rawEvents.map((ev, idx) => ({
+                    key: ev.event_id ?? ev.history_id ?? ev.id ?? `${ev.created_at || idx}-${idx}`,
+                    title: ev.title || ev.event_type || ev.to_status || "Status Update",
+                    time: formatTimestamp(ev.created_at || ev.timestamp || ev.changed_at),
+                    detail:
+                        ev.detail ||
+                        ev.description ||
+                        ev.reason ||
+                        (ev.from_status && ev.to_status
+                            ? `Status changed from ${ev.from_status} to ${ev.to_status}${ev.actor_name ? ` by ${ev.actor_name}` : ""
+                            }.`
+                            : ev.actor_name
+                                ? `Action recorded by ${ev.actor_name}.`
+                                : "Activity logged."),
+                }))
+            );
+
+            setAssessments(
+                rawAssessments.map((row, idx) => {
+                    const prob =
+                        row.default_probability != null
+                            ? ` (${(Number(row.default_probability) * 100).toFixed(1)}%)`
+                            : "";
+                    const tierText = row.risk_tier ? `${row.risk_tier}${prob}` : "—";
+                    return {
+                        key: row.risk_assessment_id ?? row.assessment_id ?? row.id ?? `${row.assessed_at || idx}-${idx}`,
+                        time: formatTimestamp(row.created_at || row.assessed_at || row.timestamp),
+                        model: row.model_version || "—",
+                        tier: tierText,
+                        status: formatAssessmentStatus(row.assessment_status || row.status, idx === 0),
+                    };
+                })
+            );
+        } catch (err) {
+            const msg = err?.message || "Failed to load activity history.";
+            setError(msg);
+            toast.error("Load failed", msg);
+        } finally {
+            setLoading(false);
+        }
+    }, [id, toast]);
+
+    useEffect(() => {
+        fetchHistory();
+    }, [fetchHistory]);
 
     return (
         <OfficerLayout
@@ -50,6 +121,15 @@ export default function OfficerActivityHistoryPage() {
             ]}
         >
             <div className="space-y-5">
+                {error && (
+                    <AlertBanner
+                        type="error"
+                        title="Unable to load history"
+                        message={error}
+                        onRetry={fetchHistory}
+                    />
+                )}
+
                 <OfficerAppTabs appId={id} />
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -59,25 +139,35 @@ export default function OfficerActivityHistoryPage() {
                             Chronological Application Activity
                         </h2>
                         <div className="space-y-3">
-                            {ACTIVITY_EVENTS.map((ev) => (
-                                <div
-                                    key={ev.time}
-                                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/40 p-4 space-y-1"
-                                >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <p className="text-xs font-bold text-[#0F294A] dark:text-white">
-                                            {ev.title}
+                            {loading ? (
+                                <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                                    Loading activity timeline...
+                                </p>
+                            ) : events.length === 0 ? (
+                                <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                                    No activity records logged yet for this application.
+                                </p>
+                            ) : (
+                                events.map((ev) => (
+                                    <div
+                                        key={ev.key}
+                                        className="rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/40 p-4 space-y-1"
+                                    >
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <p className="text-xs font-bold text-[#0F294A] dark:text-white">
+                                                {ev.title}
+                                            </p>
+                                            <span className="inline-flex items-center gap-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                                                <Clock className="h-3 w-3" />
+                                                {ev.time}
+                                            </span>
+                                        </div>
+                                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                            {ev.detail}
                                         </p>
-                                        <span className="inline-flex items-center gap-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                                            <Clock className="h-3 w-3" />
-                                            {ev.time}
-                                        </span>
                                     </div>
-                                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                                        {ev.detail}
-                                    </p>
-                                </div>
-                            ))}
+                                ))
+                            )}
                         </div>
                     </section>
 
@@ -103,31 +193,53 @@ export default function OfficerActivityHistoryPage() {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                    {ASSESSMENT_HISTORY.map((row) => (
-                                        <tr key={row.time}>
-                                            <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                                                {row.time}
+                                    {loading ? (
+                                        <tr>
+                                            <td
+                                                colSpan={4}
+                                                className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400"
+                                            >
+                                                Loading assessment runs...
                                             </td>
-                                            <td className="px-4 py-3 tabular-nums font-medium text-[#0F294A] dark:text-white">
-                                                {row.model}
+                                        </tr>
+                                    ) : assessments.length === 0 ? (
+                                        <tr>
+                                            <td
+                                                colSpan={4}
+                                                className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400"
+                                            >
+                                                No risk assessment runs recorded yet.
                                             </td>
-                                            <td className="px-4 py-3 font-semibold tabular-nums text-[#0F294A] dark:text-white whitespace-nowrap">
-                                                {row.tier}
-                                            </td>
-                                            <td className="px-4 py-3">
-                                                <span
-                                                    className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${row.status === "Current"
+                                        </tr>
+                                    ) : (
+                                        assessments.map((row) => (
+                                            <tr key={row.key}>
+                                                <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                                    {row.time}
+                                                </td>
+                                                <td className="px-4 py-3 tabular-nums font-medium text-[#0F294A] dark:text-white">
+                                                    {row.model}
+                                                </td>
+                                                <td className="px-4 py-3 font-semibold tabular-nums text-[#0F294A] dark:text-white whitespace-nowrap">
+                                                    {row.tier}
+                                                </td>
+                                                <td className="px-4 py-3">
+                                                    <span
+                                                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${row.status === "Current"
                                                             ? "bg-[#DCFCE7] text-[#006D30] dark:bg-green-950/60 dark:text-green-300"
                                                             : row.status === "Failed"
                                                                 ? "bg-[#FEE2E2] text-[#BF0715] dark:bg-red-950/60 dark:text-red-300"
-                                                                : "bg-[#F1F5F9] text-[#334155] dark:bg-slate-800 dark:text-slate-300"
-                                                        }`}
-                                                >
-                                                    {row.status}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                                                : row.status === "Stale"
+                                                                    ? "bg-[#FEF3C7] text-[#9B4500] dark:bg-amber-950/60 dark:text-amber-300"
+                                                                    : "bg-[#F1F5F9] text-[#334155] dark:bg-slate-800 dark:text-slate-300"
+                                                            }`}
+                                                    >
+                                                        {row.status}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
                                 </tbody>
                             </table>
                         </div>

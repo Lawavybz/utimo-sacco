@@ -1,32 +1,24 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-    AlertCircle,
-    ArrowRight,
-    Eye,
-    EyeOff,
-    Landmark,
-    Loader2,
-} from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Landmark, Loader2 } from "lucide-react";
 import AuthBrandPanel from "../../components/AuthBrandPanel";
+import AlertBanner from "../../components/alerts/AlertBanner";
+import { useToast } from "../../context/ToastContext";
+import { apiRequest } from "../../api/client";
 
 export default function MemberLoginPage() {
     const navigate = useNavigate();
+    const toast = useToast();
+
     const [memberId, setMemberId] = useState("");
     const [pin, setPin] = useState(["", "", "", ""]);
-    const [showLastDigit, setShowLastDigit] = useState(false);
+    const [showPin, setShowPin] = useState(false);
     const [error, setError] = useState("");
-    // idle | checking-success | checking-error
+    // idle | checking | checking-success | checking-error
     const [pinStatus, setPinStatus] = useState("idle");
     const inputRefs = useRef([]);
 
     const isChecking = pinStatus !== "idle";
-
-    // Index of the last entered digit (defaults to 3 when all 4 are entered)
-    const lastFilledIndex = pin.reduce(
-        (lastIdx, val, idx) => (val !== "" ? idx : lastIdx),
-        -1
-    );
 
     const handlePinChange = (idx, value) => {
         const digit = value.replace(/\D/g, "").slice(-1);
@@ -45,7 +37,7 @@ export default function MemberLoginPage() {
         }
     };
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         if (isChecking) return;
 
@@ -53,35 +45,77 @@ export default function MemberLoginPage() {
         const pinStr = pin.join("");
 
         if (!cleanId) {
-            return setError("Please enter your Member ID (e.g., UTM-01042).");
+            const msg = "Please enter your Member ID (e.g., UTM-01042).";
+            setError(msg);
+            toast.warning("Member ID Required", msg);
+            return;
         }
         if (pinStr.length !== 4) {
-            return setError("Please enter your full 4-digit PIN.");
+            const msg = "Please enter your full 4-digit PIN.";
+            setError(msg);
+            toast.warning("Incomplete PIN", msg);
+            return;
         }
 
         setError("");
+        setPinStatus("checking");
 
-        // Demo rule: "0000" simulates an incorrect PIN (red wave); any other 4 digits succeed (green wave)
-        const isCorrect = pinStr !== "0000";
-        setPinStatus(isCorrect ? "checking-success" : "checking-error");
+        try {
+            const data = await apiRequest("/api/auth/member/login", {
+                method: "POST",
+                body: JSON.stringify({
+                    member_number: cleanId,
+                    pin: pinStr,
+                }),
+            });
 
-        setTimeout(() => {
-            if (isCorrect) {
+            const target = data.masked_target || data.masked_phone;
+            setPinStatus("checking-success");
+            toast.success(
+                "Verification Code Sent",
+                `We sent a 5-digit OTP to ${target}.`
+            );
+
+            setTimeout(() => {
                 navigate("/verify-otp", {
                     state: {
                         memberId: cleanId,
-                        maskedPhone: "+254••••••360",
-                        demoOtp: "48291",
+                        challengeId: data.challenge_id,
+                        maskedTarget: target,
+                        deliveryChannel: data.delivery_channel || "EMAIL",
+                        expiresIn: data.expires_in_seconds || 300,
+                        devOtp: data.dev_otp_code || null,
                     },
                 });
-            } else {
+            }, 600);
+        } catch (err) {
+            const msg =
+                err.message ||
+                "Incorrect Member ID or PIN. Please check your details and try again.";
+            setPinStatus("checking-error");
+            setTimeout(() => {
                 setPinStatus("idle");
                 setPin(["", "", "", ""]);
-                setError("Incorrect PIN. Please check your 4-digit PIN and try again.");
+                setError(msg);
+                toast.error("Sign-in Failed", msg);
                 setTimeout(() => inputRefs.current[0]?.focus(), 50);
-            }
-        }, 1600);
+            }, 700);
+        }
     };
+
+    const waveDotClass =
+        pinStatus === "checking-error"
+            ? "bg-[#DC2626] ring-4 ring-[#DC2626]/20"
+            : pinStatus === "checking-success"
+                ? "bg-[#16A34A] ring-4 ring-[#16A34A]/20"
+                : "bg-[#1D5BB8] ring-4 ring-[#1D5BB8]/20";
+
+    const statusTextClass =
+        pinStatus === "checking-error"
+            ? "text-[#DC2626]"
+            : pinStatus === "checking-success"
+                ? "text-[#16A34A]"
+                : "text-[#1D5BB8]";
 
     return (
         <div className="min-h-screen bg-white p-3 sm:p-4 flex items-center justify-center">
@@ -117,9 +151,14 @@ export default function MemberLoginPage() {
                         </div>
 
                         {error && (
-                            <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-[#93000B]">
-                                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#BF0715]" />
-                                <span>{error}</span>
+                            <div className="mb-4">
+                                <AlertBanner
+                                    type="error"
+                                    title="Unable to Sign In"
+                                    message={error}
+                                    dismissible
+                                    onDismiss={() => setError("")}
+                                />
                             </div>
                         )}
 
@@ -146,7 +185,7 @@ export default function MemberLoginPage() {
                                 />
                             </div>
 
-                            {/* 4-Digit PIN + Outside Eye Toggle (reveals only last digit) */}
+                            {/* 4-Digit PIN + Single Outside Eye Toggle (shows/hides all 4 digits) */}
                             <div>
                                 <label className="block text-xs font-semibold text-[#0F294A] mb-2">
                                     Enter your 4-digit PIN
@@ -158,55 +197,39 @@ export default function MemberLoginPage() {
                                             <span
                                                 key={idx}
                                                 style={{ animationDelay: `${idx * 120}ms` }}
-                                                className={`h-4 w-4 rounded-full animate-pin-wave ${pinStatus === "checking-error"
-                                                    ? "bg-[#DC2626] ring-4 ring-[#DC2626]/20"
-                                                    : "bg-[#16A34A] ring-4 ring-[#16A34A]/20"
-                                                    }`}
+                                                className={`h-4 w-4 rounded-full animate-pin-wave ${waveDotClass}`}
                                             />
                                         ))}
                                     </div>
                                 ) : (
                                     <div className="flex items-center gap-2.5">
                                         <div className="grid flex-1 grid-cols-4 gap-2.5">
-                                            {pin.map((digit, idx) => {
-                                                const isVisible =
-                                                    showLastDigit &&
-                                                    lastFilledIndex !== -1 &&
-                                                    idx === lastFilledIndex;
-                                                return (
-                                                    <input
-                                                        key={idx}
-                                                        ref={(el) => (inputRefs.current[idx] = el)}
-                                                        type={isVisible ? "text" : "password"}
-                                                        inputMode="numeric"
-                                                        maxLength={1}
-                                                        value={digit}
-                                                        onChange={(e) => handlePinChange(idx, e.target.value)}
-                                                        onKeyDown={(e) => handlePinKeyDown(idx, e)}
-                                                        aria-label={`PIN digit ${idx + 1}`}
-                                                        className="h-14 w-full rounded-xl border border-slate-200 bg-[#E6F0FA]/60 text-center text-xl font-bold tabular-nums text-[#0F294A] focus:border-[#1D5BB8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D5BB8]/20 transition"
-                                                    />
-                                                );
-                                            })}
+                                            {pin.map((digit, idx) => (
+                                                <input
+                                                    key={idx}
+                                                    ref={(el) => (inputRefs.current[idx] = el)}
+                                                    type={showPin ? "text" : "password"}
+                                                    inputMode="numeric"
+                                                    maxLength={1}
+                                                    autoComplete="off"
+                                                    value={digit}
+                                                    onChange={(e) => handlePinChange(idx, e.target.value)}
+                                                    onKeyDown={(e) => handlePinKeyDown(idx, e)}
+                                                    aria-label={`PIN digit ${idx + 1}`}
+                                                    className="h-14 w-full rounded-xl border border-slate-200 bg-[#E6F0FA]/60 text-center text-xl font-bold tabular-nums text-[#0F294A] focus:border-[#1D5BB8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1D5BB8]/20 transition"
+                                                />
+                                            ))}
                                         </div>
 
-                                        {/* Eye toggle OUTSIDE the 4 PIN boxes */}
+                                        {/* Single Eye toggle OUTSIDE the 4 PIN boxes */}
                                         <button
                                             type="button"
-                                            onClick={() => setShowLastDigit((prev) => !prev)}
-                                            title={
-                                                showLastDigit
-                                                    ? "Hide last PIN digit"
-                                                    : "Show last PIN digit"
-                                            }
-                                            aria-label={
-                                                showLastDigit
-                                                    ? "Hide last PIN digit"
-                                                    : "Show last PIN digit"
-                                            }
+                                            onClick={() => setShowPin((prev) => !prev)}
+                                            title={showPin ? "Hide PIN" : "Show PIN"}
+                                            aria-label={showPin ? "Hide PIN" : "Show PIN"}
                                             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-[#E6F0FA] hover:text-[#1D5BB8] transition-colors cursor-pointer"
                                         >
-                                            {showLastDigit ? (
+                                            {showPin ? (
                                                 <EyeOff className="h-4 w-4" />
                                             ) : (
                                                 <Eye className="h-4 w-4" />
@@ -216,14 +239,14 @@ export default function MemberLoginPage() {
                                 )}
 
                                 <p className="mt-2.5 text-[11px] text-slate-500 text-center">
-                                    A 5-digit OTP will be sent to your registered phone number.
+                                    A 5-digit OTP will be sent to your registered email address.
                                 </p>
                             </div>
 
-                            {/* Submit Button → Replaced by green spinner + "Processing..." while checking */}
+                            {/* Submit Button → Replaced by spinner + "Processing..." while checking */}
                             {isChecking ? (
-                                <div className="flex h-11 items-center justify-center gap-2 text-sm font-semibold text-[#16A34A]">
-                                    <Loader2 className="h-5 w-5 animate-spin text-[#16A34A]" />
+                                <div className={`flex h-11 items-center justify-center gap-2 text-sm font-semibold ${statusTextClass}`}>
+                                    <Loader2 className={`h-5 w-5 animate-spin ${statusTextClass}`} />
                                     <span>Processing...</span>
                                 </div>
                             ) : (

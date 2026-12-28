@@ -1,152 +1,127 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ClipboardList, RotateCcw, Search } from "lucide-react";
 import OfficerLayout from "../../components/OfficerLayout";
+import AlertBanner from "../../components/alerts/AlertBanner";
+import { apiRequest } from "../../api/client";
+import { useToast } from "../../context/ToastContext";
 
-const ASSIGNED_APPLICATIONS = [
-    {
-        ref: "APP-2026-0891",
-        member: "Grace Wanjiku",
-        memberId: "UTM-01042",
-        product: "Development Loan",
-        amount: 450000,
-        submitted: "23 Dec 2026",
-        officer: "D. Kiprop",
-        appStatus: "Under Review",
-        riskStatus: "Assessment Complete",
-        updated: "26 Dec, 08:14",
-        action: "Open",
-        to: "/officer/applications/APP-2026-0891",
-        primaryAction: true,
-    },
-    {
-        ref: "APP-2026-0840",
-        member: "Grace Wanjiku",
-        memberId: "UTM-01042",
-        product: "Vehicle Repair",
-        amount: 80000,
-        submitted: "12 Dec 2026",
-        officer: "D. Kiprop",
-        appStatus: "More Info Needed",
-        riskStatus: "Assessment Complete",
-        updated: "25 Dec, 16:40",
-        action: "Open",
-        to: "/officer/applications/APP-2026-0840",
-    },
-    {
-        ref: "APP-2026-0885",
-        member: "Samuel Njoroge",
-        memberId: "UTM-00819",
-        product: "Development Loan",
-        amount: 320000,
-        submitted: "20 Dec 2026",
-        officer: "D. Kiprop",
-        appStatus: "Appraisal Draft",
-        riskStatus: "Assessment Complete",
-        updated: "25 Dec, 14:10",
-        action: "Resume",
-        to: "/officer/applications/APP-2026-0885/appraisal",
-    },
-    {
-        ref: "APP-2026-0874",
-        member: "Beatrice Muthoni",
-        memberId: "UTM-01105",
-        product: "PSV Insurance",
-        amount: 180000,
-        submitted: "17 Dec 2026",
-        officer: "D. Kiprop",
-        appStatus: "Submitted",
-        riskStatus: "Stale",
-        updated: "24 Dec, 11:05",
-        action: "Refresh",
-        to: "/officer/applications/APP-2026-0874/risk",
-    },
-    {
-        ref: "APP-2026-0869",
-        member: "Josephat Ochieng",
-        memberId: "UTM-00974",
-        product: "Vehicle Repair",
-        amount: 140000,
-        submitted: "16 Dec 2026",
-        officer: "D. Kiprop",
-        appStatus: "Under Review",
-        riskStatus: "Failed",
-        updated: "24 Dec, 09:30",
-        action: "Retry",
-        to: "/officer/applications/APP-2026-0869/risk",
-    },
-    {
-        ref: "APP-2026-0852",
-        member: "Peter Kamau",
-        memberId: "UTM-00642",
-        product: "Development Loan",
-        amount: 600000,
-        submitted: "14 Dec 2026",
-        officer: "D. Kiprop",
-        appStatus: "Awaiting Committee",
-        riskStatus: "Assessment Complete",
-        updated: "23 Dec, 17:20",
-        action: "View",
-        to: "/officer/applications/APP-2026-0852/history",
-    },
-];
+function formatSubmittedDate(iso) {
+    if (!iso) return "—";
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleDateString("en-KE", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+    });
+}
 
-const UNASSIGNED_APPLICATIONS = [
-    {
-        ref: "APP-2026-0901",
-        member: "David Ochieng",
-        memberId: "UTM-01089",
-        product: "Development Loan",
-        amount: 250000,
-        submitted: "26 Dec 2026",
-        officer: "Unassigned",
-        appStatus: "Submitted",
-        riskStatus: "Not Run",
-        updated: "26 Dec, 07:45",
+function formatUpdatedDateTime(iso) {
+    if (!iso) return "—";
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleString("en-KE", {
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+    });
+}
+
+function mapAppStatus(rawStatus) {
+    switch (rawStatus) {
+        case "UNDER_REVIEW":
+            return "Under Review";
+        case "MORE_INFO_NEEDED":
+            return "More Info Needed";
+        case "APPRAISAL_DRAFT":
+            return "Appraisal Draft";
+        case "AWAITING_COMMITTEE":
+            return "Awaiting Committee";
+        case "RETURNED_FOR_APPRAISAL":
+            return "Returned for Appraisal";
+        case "SUBMITTED":
+        case "PENDING_REVIEW":
+            return "Submitted";
+        case "APPROVED":
+            return "Approved";
+        case "DECLINED":
+            return "Declined";
+        case "CLOSED":
+            return "Closed";
+        default:
+            return rawStatus || "Submitted";
+    }
+}
+
+function mapRiskStatus(row) {
+    const raw = String(
+        row.assessment_status || row.risk_status || row.latest_risk_assessment?.assessment_status || ""
+    ).toUpperCase();
+
+    if (raw === "STALE") return "Stale";
+    if (raw === "FAILED" || raw === "UNAVAILABLE") return "Failed";
+    if (raw === "COMPLETE" || raw === "COMPLETED" || raw === "INCOMPLETE" || raw === "SUCCESS") {
+        return "Assessment Complete";
+    }
+    if (row.default_probability !== null && row.default_probability !== undefined) {
+        return "Assessment Complete";
+    }
+    return "Not Run";
+}
+
+function getActionMeta(ref, appStatus, riskStatus) {
+    if (appStatus === "Appraisal Draft") {
+        return {
+            action: "Resume",
+            to: `/officer/applications/${ref}/appraisal`,
+            primaryAction: false,
+        };
+    }
+    if (appStatus === "Awaiting Committee" || appStatus === "Approved" || appStatus === "Closed") {
+        return {
+            action: "View",
+            to: `/officer/applications/${ref}/history`,
+            primaryAction: false,
+        };
+    }
+    if (riskStatus === "Stale") {
+        return {
+            action: "Refresh",
+            to: `/officer/applications/${ref}/risk`,
+            primaryAction: false,
+        };
+    }
+    if (riskStatus === "Failed") {
+        return {
+            action: "Retry",
+            to: `/officer/applications/${ref}/risk`,
+            primaryAction: false,
+        };
+    }
+    return {
         action: "Open",
-        to: "/officer/applications/APP-2026-0901",
-        primaryAction: true,
-    },
-    {
-        ref: "APP-2026-0898",
-        member: "Amina Hassan",
-        memberId: "UTM-01154",
-        product: "Vehicle Repair",
-        amount: 95000,
-        submitted: "25 Dec 2026",
-        officer: "Unassigned",
-        appStatus: "Submitted",
-        riskStatus: "Not Run",
-        updated: "25 Dec, 18:10",
-        action: "Open",
-        to: "/officer/applications/APP-2026-0898",
-    },
-    {
-        ref: "APP-2026-0895",
-        member: "Lucy Wambui",
-        memberId: "UTM-01201",
-        product: "PSV Insurance",
-        amount: 120000,
-        submitted: "25 Dec 2026",
-        officer: "Unassigned",
-        appStatus: "Submitted",
-        riskStatus: "Not Run",
-        updated: "25 Dec, 12:30",
-        action: "Open",
-        to: "/officer/applications/APP-2026-0895",
-    },
-];
+        to: `/officer/applications/${ref}`,
+        primaryAction: appStatus === "Under Review" || appStatus === "Submitted",
+    };
+}
 
 function appStatusStyle(status) {
     switch (status) {
         case "Under Review":
             return "bg-[#E0F2FE] text-[#006399] dark:bg-sky-950/60 dark:text-sky-300";
         case "More Info Needed":
+        case "Returned for Appraisal":
             return "bg-[#FEF3C7] text-[#9B4500] dark:bg-amber-950/60 dark:text-amber-300";
         case "Appraisal Draft":
             return "bg-[#E6F0FA] text-[#002E6A] dark:bg-blue-950/60 dark:text-blue-300";
         case "Awaiting Committee":
+        case "Approved":
             return "bg-[#DCFCE7] text-[#006D30] dark:bg-green-950/60 dark:text-green-300";
+        case "Declined":
+            return "bg-[#FEE2E2] text-[#BF0715] dark:bg-red-950/60 dark:text-red-300";
         default:
             return "bg-[#F1F5F9] text-[#334155] dark:bg-slate-800 dark:text-slate-300";
     }
@@ -166,14 +141,79 @@ function riskStatusStyle(status) {
 }
 
 export default function OfficerQueuePage({ mode = "assigned" }) {
-    const sourceRows =
-        mode === "unassigned" ? UNASSIGNED_APPLICATIONS : ASSIGNED_APPLICATIONS;
+    const toast = useToast();
+
+    const [rawItems, setRawItems] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
     const [query, setQuery] = useState("");
     const [statusFilter, setStatusFilter] = useState("All");
     const [productFilter, setProductFilter] = useState("All");
     const [riskFilter, setRiskFilter] = useState("All");
     const [amountFilter, setAmountFilter] = useState("All");
+
+    const fetchQueue = useCallback(async () => {
+        setLoading(true);
+        setError("");
+        try {
+            const data = await apiRequest("/api/officer/queue?limit=100");
+            setRawItems(Array.isArray(data?.items) ? data.items : []);
+        } catch (err) {
+            const msg = err?.message || "Failed to load appraisal queue.";
+            setError(msg);
+            toast.error("Queue load failed", msg);
+        } finally {
+            setLoading(false);
+        }
+    }, [toast]);
+
+    useEffect(() => {
+        fetchQueue();
+    }, [fetchQueue]);
+
+    const sourceRows = useMemo(() => {
+        return rawItems
+            .filter((item) =>
+                mode === "unassigned"
+                    ? !item.assigned_officer_name
+                    : Boolean(item.assigned_officer_name)
+            )
+            .map((item) => {
+                const ref = item.application_number || String(item.loan_application_id);
+                const appStatus = mapAppStatus(item.status);
+                const riskStatus = mapRiskStatus(item);
+                const { action, to, primaryAction } = getActionMeta(
+                    ref,
+                    appStatus,
+                    riskStatus
+                );
+                return {
+                    ref,
+                    member: item.member_name || "—",
+                    memberId: item.member_number || "—",
+                    product: item.product_name || "—",
+                    amount: Number(item.requested_amount || 0),
+                    submitted: formatSubmittedDate(item.submitted_at),
+                    officer: item.assigned_officer_name || "Unassigned",
+                    appStatus,
+                    riskStatus,
+                    updated: formatUpdatedDateTime(item.updated_at),
+                    action,
+                    to,
+                    primaryAction,
+                };
+            });
+    }, [rawItems, mode]);
+
+    const productOptions = useMemo(() => {
+        const defaults = ["Development Loan", "Vehicle Repair", "PSV Insurance"];
+        const set = new Set(defaults);
+        sourceRows.forEach((row) => {
+            if (row.product && row.product !== "—") set.add(row.product);
+        });
+        return Array.from(set);
+    }, [sourceRows]);
 
     const filteredRows = useMemo(() => {
         const q = query.trim().toLowerCase();
@@ -226,6 +266,15 @@ export default function OfficerQueuePage({ mode = "assigned" }) {
             onSearch={setQuery}
         >
             <div className="space-y-5">
+                {error && (
+                    <AlertBanner
+                        type="error"
+                        title="Unable to load queue"
+                        message={error}
+                        onRetry={fetchQueue}
+                    />
+                )}
+
                 {/* Search & Filter Card */}
                 <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-3">
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
@@ -259,9 +308,11 @@ export default function OfficerQueuePage({ mode = "assigned" }) {
                             className="md:col-span-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs sm:text-sm text-[#0F294A] dark:text-white focus:border-[#1D5BB8] focus:outline-none"
                         >
                             <option value="All">All Loan Products</option>
-                            <option value="Development Loan">Development Loan</option>
-                            <option value="Vehicle Repair">Vehicle Repair</option>
-                            <option value="PSV Insurance">PSV Insurance</option>
+                            {productOptions.map((product) => (
+                                <option key={product} value={product}>
+                                    {product}
+                                </option>
+                            ))}
                         </select>
 
                         <select
@@ -291,7 +342,10 @@ export default function OfficerQueuePage({ mode = "assigned" }) {
                     {hasFilters && (
                         <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                             <span className="text-slate-500 dark:text-slate-400">
-                                Showing <strong className="text-[#0F294A] dark:text-white">{filteredRows.length}</strong>{" "}
+                                Showing{" "}
+                                <strong className="text-[#0F294A] dark:text-white">
+                                    {filteredRows.length}
+                                </strong>{" "}
                                 of {sourceRows.length} applications
                             </span>
                             <button
@@ -310,8 +364,10 @@ export default function OfficerQueuePage({ mode = "assigned" }) {
                 <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
                         <h2 className="text-sm font-bold text-[#0F294A] dark:text-white">
-                            {mode === "unassigned" ? "Unassigned Applications" : "Assigned Applications"} (
-                            {filteredRows.length})
+                            {mode === "unassigned"
+                                ? "Unassigned Applications"
+                                : "Assigned Applications"}{" "}
+                            ({loading ? "…" : filteredRows.length})
                         </h2>
                         <span className="text-xs text-slate-500 dark:text-slate-400">
                             Select a row to open appraisal workspace
@@ -335,13 +391,26 @@ export default function OfficerQueuePage({ mode = "assigned" }) {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                {filteredRows.length === 0 ? (
+                                {loading ? (
                                     <tr>
                                         <td
                                             colSpan={10}
                                             className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400"
                                         >
-                                            No applications match your filters.
+                                            Loading applications...
+                                        </td>
+                                    </tr>
+                                ) : filteredRows.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={10}
+                                            className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400"
+                                        >
+                                            {hasFilters
+                                                ? "No applications match your filters."
+                                                : mode === "unassigned"
+                                                ? "No unassigned applications right now."
+                                                : "No applications assigned to you right now."}
                                         </td>
                                     </tr>
                                 ) : (
@@ -402,10 +471,11 @@ export default function OfficerQueuePage({ mode = "assigned" }) {
                                             <td className="px-4 py-3 text-right whitespace-nowrap">
                                                 <Link
                                                     to={row.to}
-                                                    className={`inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${row.primaryAction
+                                                    className={`inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                                        row.primaryAction
                                                             ? "bg-[#1D5BB8] hover:bg-[#004395] text-white"
                                                             : "border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-[#0F294A] dark:text-white"
-                                                        }`}
+                                                    }`}
                                                 >
                                                     {row.action}
                                                 </Link>

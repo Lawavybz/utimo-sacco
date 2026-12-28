@@ -4,7 +4,9 @@ import { ChevronDown, Landmark, LogOut, X } from "lucide-react";
 import Navbar from "./Navbar";
 import PageHeader from "./PageHeader";
 import Footer from "./Footer";
-import { COMMITTEE_INFO, COMMITTEE_NAV_GROUPS } from "../config/committeeNav";
+import { COMMITTEE_NAV_GROUPS } from "../config/committeeNav";
+import { getDisplayUser, logoutSession } from "../api/client";
+import { useToast } from "../context/ToastContext";
 
 export default function CommitteeLayout({
     title = "Committee Dashboard",
@@ -12,12 +14,18 @@ export default function CommitteeLayout({
     breadcrumbs = [{ label: "Committee Dashboard", path: "/committee" }],
     subtitle,
     headerActions,
-    user = COMMITTEE_INFO,
+    user,
     onSearch,
     children,
 }) {
     const location = useLocation();
     const navigate = useNavigate();
+    const toast = useToast();
+    const [loggingOut, setLoggingOut] = useState(false);
+
+    const activeUser =
+        user ||
+        getDisplayUser({ name: "Committee Member", role: "Credit Committee", initials: "CC" });
 
     const [sidebarOpen, setSidebarOpen] = useState(() =>
         typeof window !== "undefined" ? window.innerWidth >= 1024 : true
@@ -61,6 +69,14 @@ export default function CommitteeLayout({
         if (window.innerWidth < 1024) setSidebarOpen(false);
     };
 
+    const handleLogout = async () => {
+        if (loggingOut) return;
+        setLoggingOut(true);
+        const redirectTo = await logoutSession();
+        toast.info("Signed Out", "Your session has been ended safely.");
+        navigate(redirectTo || "/staff-login", { replace: true });
+    };
+
     return (
         <div className="flex h-screen overflow-hidden bg-[#F4F6F9] text-[#0F294A] transition-colors dark:bg-[#0B192C] dark:text-[#EBF1FF]">
             {/* Mobile Backdrop */}
@@ -68,16 +84,16 @@ export default function CommitteeLayout({
                 onClick={() => setSidebarOpen(false)}
                 aria-hidden="true"
                 className={`fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-[1px] transition-opacity duration-200 lg:hidden ${sidebarOpen
-                        ? "opacity-100 pointer-events-auto"
-                        : "opacity-0 pointer-events-none"
+                    ? "opacity-100 pointer-events-auto"
+                    : "opacity-0 pointer-events-none"
                     }`}
             />
 
             {/* Sidebar */}
             <aside
                 className={`fixed top-0 left-0 z-50 flex h-screen flex-col bg-[#0F294A] text-[#EBF1FF] transition-all duration-300 ease-in-out lg:static lg:z-30 ${sidebarOpen
-                        ? "w-64 translate-x-0"
-                        : "w-64 -translate-x-full lg:w-0 lg:translate-x-0 lg:overflow-hidden"
+                    ? "w-64 translate-x-0"
+                    : "w-64 -translate-x-full lg:w-0 lg:translate-x-0 lg:overflow-hidden"
                     }`}
             >
                 {/* Top Logo */}
@@ -141,8 +157,8 @@ export default function CommitteeLayout({
                                             {group.badge > 0 && (
                                                 <span
                                                     className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold ${isActive
-                                                            ? "bg-[#1D5BB8] text-white"
-                                                            : "bg-[#1D5BB8]/30 text-[#EBF1FF]"
+                                                        ? "bg-[#1D5BB8] text-white"
+                                                        : "bg-[#1D5BB8]/30 text-[#EBF1FF]"
                                                         }`}
                                                 >
                                                     {group.badge}
@@ -167,8 +183,8 @@ export default function CommitteeLayout({
                                         setOpenGroupId((prev) => (prev === group.id ? null : group.id))
                                     }
                                     className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${hasActiveChild
-                                            ? "bg-[#183152] text-white"
-                                            : "text-[#EBF1FF] hover:bg-[#183152]"
+                                        ? "bg-[#183152] text-white"
+                                        : "text-[#EBF1FF] hover:bg-[#183152]"
                                         }`}
                                 >
                                     <span className="flex items-center gap-3">
@@ -182,8 +198,8 @@ export default function CommitteeLayout({
                                 </button>
                                 <div
                                     className={`grid transition-all duration-200 ${isExpanded
-                                            ? "grid-rows-[1fr] opacity-100"
-                                            : "grid-rows-[0fr] opacity-0"
+                                        ? "grid-rows-[1fr] opacity-100"
+                                        : "grid-rows-[0fr] opacity-0"
                                         }`}
                                 >
                                     <div className="overflow-hidden">
@@ -207,8 +223,8 @@ export default function CommitteeLayout({
                                                                 {item.badge > 0 && (
                                                                     <span
                                                                         className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${isActive
-                                                                                ? "bg-[#1D5BB8] text-white"
-                                                                                : "bg-white/10 text-[#EBF1FF]"
+                                                                            ? "bg-[#1D5BB8] text-white"
+                                                                            : "bg-white/10 text-[#EBF1FF]"
                                                                             }`}
                                                                     >
                                                                         {item.badge}
@@ -232,21 +248,22 @@ export default function CommitteeLayout({
                     <div className="flex items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-3">
                             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1D5BB8] text-sm font-semibold text-white">
-                                {user.initials}
+                                {activeUser.initials}
                             </div>
                             <div className="min-w-0 leading-tight">
                                 <p className="truncate text-sm font-semibold text-white">
-                                    {user.name}
+                                    {activeUser.name}
                                 </p>
-                                <p className="truncate text-xs text-[#95ACD4]">{user.role}</p>
+                                <p className="truncate text-xs text-[#95ACD4]">{activeUser.role}</p>
                             </div>
                         </div>
                         <button
                             type="button"
-                            onClick={() => navigate("/staff-login")}
+                            onClick={handleLogout}
+                            disabled={loggingOut}
                             title="Log out"
                             aria-label="Log out"
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#95ACD4] hover:bg-[#BF0715]/20 hover:text-[#FEE2E2]"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#95ACD4] hover:bg-[#BF0715]/20 hover:text-[#FEE2E2] disabled:opacity-50"
                         >
                             <LogOut className="h-[18px] w-[18px]" />
                         </button>
@@ -262,7 +279,7 @@ export default function CommitteeLayout({
                     onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
                     isDark={isDark}
                     onToggleTheme={() => setIsDark((prev) => !prev)}
-                    user={user}
+                    user={activeUser}
                     notificationCount={3}
                     onSearch={onSearch}
                     profilePath="/committee/profile"
