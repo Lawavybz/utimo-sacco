@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
     Search,
     Lock,
@@ -6,118 +7,230 @@ import {
     FileCheck2,
     Activity,
     History,
+    RefreshCw,
 } from "lucide-react";
-import PageHeader from "../../components/PageHeader";
 import CommitteeLayout from "../../components/CommitteeLayout";
+import { apiRequest } from "../../api/client";
 
-const HISTORY_RECORDS = [
-    {
-        decisionId: "DEC-2026-0411",
-        appId: "APP-2026-0827",
-        memberName: "John Mwangi",
-        memberId: "UTM-00508",
-        product: "Development Loan",
-        requested: "KSh 480,000",
-        decidedAmount: "KSh 400,000",
-        term: "24 Months",
-        outcome: "Adjusted",
-        decidedDate: "23 Dec 2026",
-        period: "December 2026",
-        riskSummary: "13.2% PD (Moderate Risk) · Model Utimo-PD-v2.4.1 · Complete Data",
-        reason:
-            "Adjusted from KSh 480,000 to KSh 400,000 to keep Debt Service Ratio within 40% cap based on verified monthly deposits.",
-        amendmentNote: "24 Dec 2026 — Disbursement memo transmitted to Finance desk.",
-        recordedBy: "Margaret Muthoni (CC-003)",
-    },
-    {
-        decisionId: "DEC-2026-0415",
-        appId: "APP-2026-0831",
-        memberName: "Esther Nyambura",
-        memberId: "UTM-00719",
-        product: "Emergency Vehicle Repair",
-        requested: "KSh 300,000",
-        decidedAmount: "KSh 300,000",
-        term: "18 Months",
-        outcome: "Approved",
-        decidedDate: "24 Dec 2026",
-        period: "December 2026",
-        riskSummary: "7.8% PD (Low Risk) · Model Utimo-PD-v2.4.1 · Complete Data",
-        reason:
-            "Strong repayment history across two prior loans and active daily remittance standing order on Route 105.",
-        amendmentNote: "No subsequent amendments recorded.",
-        recordedBy: "Margaret Muthoni (CC-003)",
-    },
-    {
-        decisionId: "DEC-2026-0404",
-        appId: "APP-2026-0812",
-        memberName: "Kelvin Otieno",
-        memberId: "UTM-00914",
-        product: "Asset Expansion Loan",
-        requested: "KSh 220,000",
-        decidedAmount: "KSh 220,000",
-        term: "24 Months",
-        outcome: "Declined",
-        decidedDate: "19 Dec 2026",
-        period: "December 2026",
-        riskSummary: "28.4% PD (Elevated Risk) · Model Utimo-PD-v2.4.1 · Complete Data",
-        reason:
-            "Two unresolved arrears cycles recorded in the last 90 days and insufficient guarantor deposit coverage.",
-        amendmentNote: "20 Dec 2026 — Member notified via official portal notice.",
-        recordedBy: "Margaret Muthoni (CC-003)",
-    },
-];
+const OUTCOME_LABELS = {
+    APPROVED: "Approved",
+    ADJUSTED: "Adjusted",
+    DECLINED: "Declined",
+    RETURNED_FOR_CLARIFICATION: "Returned for Clarification",
+};
+
+const OUTCOME_BADGE_STYLES = {
+    APPROVED:
+        "bg-[#DCFCE7] text-[#006D30] dark:bg-emerald-900/40 dark:text-emerald-300",
+    ADJUSTED:
+        "bg-[#E6F0FA] text-[#1D5BB8] dark:bg-blue-900/40 dark:text-blue-300",
+    DECLINED:
+        "bg-[#FEE2E2] text-[#BF0715] dark:bg-red-900/40 dark:text-red-300",
+    RETURNED_FOR_CLARIFICATION:
+        "bg-[#FEF3C7] text-[#92400E] dark:bg-amber-900/40 dark:text-amber-300",
+};
+
+function formatCurrency(value) {
+    if (value === null || value === undefined || Number.isNaN(Number(value))) {
+        return "—";
+    }
+    return `KSh ${Math.round(Number(value)).toLocaleString("en-KE")}`;
+}
+
+function formatDate(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleDateString("en-KE", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        timeZone: "Africa/Nairobi",
+    });
+}
+
+function formatPeriod(iso) {
+    if (!iso) return "Unknown Period";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "Unknown Period";
+    return d.toLocaleDateString("en-KE", {
+        month: "long",
+        year: "numeric",
+        timeZone: "Africa/Nairobi",
+    });
+}
+
+function formatDecisionCode(record) {
+    const year = record?.recorded_at
+        ? new Date(record.recorded_at).getFullYear()
+        : new Date().getFullYear();
+    const safeYear = Number.isNaN(year) ? new Date().getFullYear() : year;
+    const padded = String(record?.committee_decision_id ?? 0).padStart(4, "0");
+    return `DEC-${safeYear}-${padded}`;
+}
+
+function formatRiskTier(tier) {
+    if (!tier) return "Unclassified";
+    return String(tier)
+        .toLowerCase()
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function formatRiskSnapshot(record) {
+    const parts = [];
+    if (
+        record.default_probability !== null &&
+        record.default_probability !== undefined &&
+        !Number.isNaN(Number(record.default_probability))
+    ) {
+        parts.push(`${(Number(record.default_probability) * 100).toFixed(1)}% PD`);
+    }
+    if (record.risk_tier) {
+        parts.push(`${formatRiskTier(record.risk_tier)} Risk`);
+    }
+    return parts.length > 0
+        ? parts.join(" · ")
+        : "No risk assessment snapshot linked to this decision.";
+}
 
 function OutcomeBadge({ outcome }) {
-    const styles = {
-        Approved:
-            "bg-[#DCFCE7] text-[#006D30] dark:bg-emerald-900/40 dark:text-emerald-300",
-        Adjusted:
-            "bg-[#E6F0FA] text-[#1D5BB8] dark:bg-blue-900/40 dark:text-blue-300",
-        Declined:
-            "bg-[#FEE2E2] text-[#BF0715] dark:bg-red-900/40 dark:text-red-300",
-    };
+    const key = String(outcome || "").toUpperCase();
+    const label = OUTCOME_LABELS[key] || outcome || "Unknown";
     return (
         <span
-            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${styles[outcome] || "bg-slate-100 text-slate-700"
+            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${OUTCOME_BADGE_STYLES[key] ||
+                "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                 }`}
         >
-            {outcome}
+            {label}
         </span>
     );
 }
 
 export default function CommitteeDecisionHistoryPage() {
+    const [records, setRecords] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [error, setError] = useState("");
     const [search, setSearch] = useState("");
-    const [outcomeFilter, setOutcomeFilter] = useState("All Outcomes");
-    const [periodFilter, setPeriodFilter] = useState("December 2026");
-    const [selectedId, setSelectedId] = useState("DEC-2026-0411");
+    const [outcomeFilter, setOutcomeFilter] = useState("ALL");
+    const [periodFilter, setPeriodFilter] = useState("All Periods");
+    const [selectedId, setSelectedId] = useState(null);
+
+    const loadDecisions = useCallback(async ({ isRefresh = false } = {}) => {
+        if (isRefresh) {
+            setRefreshing(true);
+        } else {
+            setLoading(true);
+        }
+        setError("");
+        try {
+            const data = await apiRequest("/api/committee/decisions?limit=200");
+            const items = Array.isArray(data?.items) ? data.items : [];
+            setRecords(items);
+            setSelectedId((prev) =>
+                prev && items.some((r) => r.committee_decision_id === prev)
+                    ? prev
+                    : items[0]?.committee_decision_id ?? null
+            );
+        } catch (err) {
+            setError(err?.message || "Failed to load decision history.");
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadDecisions();
+    }, [loadDecisions]);
+
+    const normalizedRecords = useMemo(() => {
+        return records.map((r) => {
+            const decisionCode = formatDecisionCode(r);
+            const period = formatPeriod(r.recorded_at);
+            const displayAmount =
+                r.outcome === "DECLINED" || r.approved_amount === null || r.approved_amount === undefined
+                    ? r.requested_amount
+                    : r.approved_amount;
+            const termLabel = r.approved_term_months
+                ? `${r.approved_term_months} Months`
+                : "Term not set";
+            return {
+                ...r,
+                decisionCode,
+                period,
+                displayAmount,
+                termLabel,
+                decidedDate: formatDate(r.recorded_at),
+                riskSnapshot: formatRiskSnapshot(r),
+            };
+        });
+    }, [records]);
+
+    const periodOptions = useMemo(() => {
+        const seen = new Set();
+        const list = [];
+        for (const rec of normalizedRecords) {
+            if (!seen.has(rec.period)) {
+                seen.add(rec.period);
+                list.push(rec.period);
+            }
+        }
+        return list;
+    }, [normalizedRecords]);
 
     const filtered = useMemo(() => {
-        return HISTORY_RECORDS.filter((rec) => {
-            const q = search.trim().toLowerCase();
+        const q = search.trim().toLowerCase();
+        return normalizedRecords.filter((rec) => {
             const matchesSearch =
                 !q ||
-                rec.appId.toLowerCase().includes(q) ||
-                rec.memberName.toLowerCase().includes(q) ||
-                rec.decisionId.toLowerCase().includes(q);
+                (rec.application_number || "").toLowerCase().includes(q) ||
+                (rec.member_name || "").toLowerCase().includes(q) ||
+                (rec.member_number || "").toLowerCase().includes(q) ||
+                rec.decisionCode.toLowerCase().includes(q);
             const matchesOutcome =
-                outcomeFilter === "All Outcomes" || rec.outcome === outcomeFilter;
+                outcomeFilter === "ALL" || rec.outcome === outcomeFilter;
             const matchesPeriod =
                 periodFilter === "All Periods" || rec.period === periodFilter;
             return matchesSearch && matchesOutcome && matchesPeriod;
         });
-    }, [search, outcomeFilter, periodFilter]);
+    }, [normalizedRecords, search, outcomeFilter, periodFilter]);
 
     const selectedRecord =
-        filtered.find((r) => r.decisionId === selectedId) || filtered[0] || null;
+        filtered.find((r) => r.committee_decision_id === selectedId) ||
+        filtered[0] ||
+        null;
 
     return (
-        <CommitteeLayout title="Decision History">
+        <CommitteeLayout
+            title="Decision History"
+            subtitle="Immutable log of finalized Credit Committee loan decisions and archived risk snapshots."
+            breadcrumbs={[
+                { label: "Committee Dashboard", path: "/committee" },
+                { label: "Decision History" },
+            ]}
+            headerActions={
+                <button
+                    type="button"
+                    onClick={() => loadDecisions({ isRefresh: true })}
+                    disabled={loading || refreshing}
+                    className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-[#0F294A] shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
+                >
+                    <RefreshCw
+                        className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+                    />
+                    Refresh
+                </button>
+            }
+        >
             <div>
-                <PageHeader
-                    title="Decision History"
-                    subtitle="Immutable log of finalized Credit Committee loan decisions and archived risk snapshots."
-                />
+                {error ? (
+                    <div className="mb-4 rounded-xl border border-red-200 bg-[#FEE2E2]/60 px-4 py-3 text-sm text-[#BF0715] dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
+                        {error}
+                    </div>
+                ) : null}
 
                 {/* Filter Bar */}
                 <div className="mb-6 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
@@ -137,10 +250,13 @@ export default function CommitteeDecisionHistoryPage() {
                         onChange={(e) => setOutcomeFilter(e.target.value)}
                         className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-[#0F294A] focus:border-[#1D5BB8] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                     >
-                        <option>All Outcomes</option>
-                        <option>Approved</option>
-                        <option>Adjusted</option>
-                        <option>Declined</option>
+                        <option value="ALL">All Outcomes</option>
+                        <option value="APPROVED">Approved</option>
+                        <option value="ADJUSTED">Adjusted</option>
+                        <option value="DECLINED">Declined</option>
+                        <option value="RETURNED_FOR_CLARIFICATION">
+                            Returned for Clarification
+                        </option>
                     </select>
 
                     <select
@@ -148,8 +264,12 @@ export default function CommitteeDecisionHistoryPage() {
                         onChange={(e) => setPeriodFilter(e.target.value)}
                         className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-[#0F294A] focus:border-[#1D5BB8] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                     >
-                        <option>December 2026</option>
-                        <option>All Periods</option>
+                        <option value="All Periods">All Periods</option>
+                        {periodOptions.map((period) => (
+                            <option key={period} value={period}>
+                                {period}
+                            </option>
+                        ))}
                     </select>
                 </div>
 
@@ -158,7 +278,7 @@ export default function CommitteeDecisionHistoryPage() {
                     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-2 dark:border-slate-800 dark:bg-slate-900">
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-sm">
-                                <thead className="bg-[#F8FAFC] text-xs font-semibold uppercase tracking-wide text-slate-500 border-b border-slate-200 dark:bg-slate-800/70 dark:text-slate-400 dark:border-slate-800">
+                                <thead className="border-b border-slate-200 bg-[#F8FAFC] text-xs font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-400">
                                     <tr>
                                         <th className="px-4 py-3">Application</th>
                                         <th className="px-4 py-3">Member</th>
@@ -168,36 +288,50 @@ export default function CommitteeDecisionHistoryPage() {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                    {filtered.length === 0 ? (
+                                    {loading ? (
                                         <tr>
                                             <td
                                                 colSpan={5}
                                                 className="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400"
                                             >
-                                                No decision records match your current filters.
+                                                Loading decision history...
+                                            </td>
+                                        </tr>
+                                    ) : filtered.length === 0 ? (
+                                        <tr>
+                                            <td
+                                                colSpan={5}
+                                                className="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400"
+                                            >
+                                                {records.length === 0
+                                                    ? "No finalized committee decisions have been recorded yet."
+                                                    : "No decision records match your current filters."}
                                             </td>
                                         </tr>
                                     ) : (
                                         filtered.map((rec) => {
                                             const isSelected =
-                                                selectedRecord?.decisionId === rec.decisionId;
+                                                selectedRecord?.committee_decision_id ===
+                                                rec.committee_decision_id;
                                             return (
                                                 <tr
-                                                    key={rec.decisionId}
-                                                    onClick={() => setSelectedId(rec.decisionId)}
+                                                    key={rec.committee_decision_id}
+                                                    onClick={() =>
+                                                        setSelectedId(rec.committee_decision_id)
+                                                    }
                                                     className={`cursor-pointer transition-colors ${isSelected
-                                                        ? "bg-[#E6F0FA]/70 dark:bg-blue-950/30"
-                                                        : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                                                            ? "bg-[#E6F0FA]/70 dark:bg-blue-950/30"
+                                                            : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
                                                         }`}
                                                 >
                                                     <td className="px-4 py-3.5 font-semibold text-[#1D5BB8] tabular-nums dark:text-blue-400">
-                                                        {rec.appId}
+                                                        {rec.application_number}
                                                     </td>
                                                     <td className="px-4 py-3.5 font-medium text-[#0F294A] dark:text-white">
-                                                        {rec.memberName}
+                                                        {rec.member_name}
                                                     </td>
                                                     <td className="px-4 py-3.5 font-semibold text-[#0F294A] tabular-nums dark:text-slate-100">
-                                                        {rec.decidedAmount}
+                                                        {formatCurrency(rec.displayAmount)}
                                                     </td>
                                                     <td className="px-4 py-3.5">
                                                         <OutcomeBadge outcome={rec.outcome} />
@@ -218,16 +352,26 @@ export default function CommitteeDecisionHistoryPage() {
                     <div>
                         {selectedRecord ? (
                             <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                                <div className="flex items-start justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
+                                <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
                                     <div>
                                         <p className="text-xs font-semibold text-[#1D5BB8] tabular-nums dark:text-blue-400">
-                                            {selectedRecord.decisionId} · {selectedRecord.appId}
+                                            {selectedRecord.decisionCode} ·{" "}
+                                            <Link
+                                                to={`/committee/cases/${selectedRecord.application_number}`}
+                                                className="hover:underline"
+                                            >
+                                                {selectedRecord.application_number}
+                                            </Link>
+                                            {selectedRecord.decision_round > 1
+                                                ? ` · Round ${selectedRecord.decision_round}`
+                                                : ""}
                                         </p>
                                         <h2 className="mt-1 text-base font-bold text-[#0F294A] dark:text-white">
-                                            {selectedRecord.memberName} ({selectedRecord.memberId})
+                                            {selectedRecord.member_name} (
+                                            {selectedRecord.member_number})
                                         </h2>
                                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                                            {selectedRecord.product}
+                                            {selectedRecord.product_name}
                                         </p>
                                     </div>
                                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-[11px] font-semibold text-[#334155] dark:bg-slate-800 dark:text-slate-300">
@@ -237,7 +381,7 @@ export default function CommitteeDecisionHistoryPage() {
                                 </div>
 
                                 <div className="mt-4 space-y-4 text-sm">
-                                    <div className="rounded-lg bg-[#F8FAFC] p-3.5 border border-slate-200 dark:bg-slate-800/60 dark:border-slate-700">
+                                    <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3.5 dark:border-slate-700 dark:bg-slate-800/60">
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                                                 Final Decision
@@ -245,13 +389,24 @@ export default function CommitteeDecisionHistoryPage() {
                                             <OutcomeBadge outcome={selectedRecord.outcome} />
                                         </div>
                                         <p className="mt-1.5 text-sm font-semibold text-[#0F294A] tabular-nums dark:text-white">
-                                            {selectedRecord.outcome === "Adjusted"
-                                                ? `Adjusted from ${selectedRecord.requested} to ${selectedRecord.decidedAmount} (${selectedRecord.term})`
-                                                : `${selectedRecord.decidedAmount} (${selectedRecord.term})`}
+                                            {selectedRecord.outcome === "ADJUSTED"
+                                                ? `Adjusted from ${formatCurrency(
+                                                    selectedRecord.requested_amount
+                                                )} to ${formatCurrency(
+                                                    selectedRecord.approved_amount
+                                                )} (${selectedRecord.termLabel})`
+                                                : selectedRecord.outcome === "APPROVED"
+                                                    ? `${formatCurrency(
+                                                        selectedRecord.approved_amount
+                                                    )} (${selectedRecord.termLabel})`
+                                                    : formatCurrency(
+                                                        selectedRecord.requested_amount
+                                                    )}
                                         </p>
                                         <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                                             <Calendar className="h-3.5 w-3.5" />
-                                            {selectedRecord.decidedDate} · {selectedRecord.recordedBy}
+                                            {selectedRecord.decidedDate} ·{" "}
+                                            {selectedRecord.recorded_by_name || "Committee Member"}
                                         </p>
                                     </div>
 
@@ -261,7 +416,7 @@ export default function CommitteeDecisionHistoryPage() {
                                             Archived Risk Snapshot
                                         </p>
                                         <p className="mt-1 text-xs font-medium text-slate-700 dark:text-slate-300">
-                                            {selectedRecord.riskSummary}
+                                            {selectedRecord.riskSnapshot}
                                         </p>
                                     </div>
 
@@ -270,26 +425,50 @@ export default function CommitteeDecisionHistoryPage() {
                                             <FileCheck2 className="h-3.5 w-3.5" />
                                             Recorded Rationale
                                         </p>
-                                        <p className="mt-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-                                            {selectedRecord.reason}
+                                        <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                                            {selectedRecord.internal_reason ||
+                                                "No internal rationale recorded."}
                                         </p>
                                     </div>
 
                                     <div className="border-t border-slate-100 pt-3 dark:border-slate-800">
                                         <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                                             <History className="h-3.5 w-3.5" />
-                                            Amendment / Follow-up
+                                            Conditions / Follow-up
                                         </p>
-                                        <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                                            {selectedRecord.amendmentNote}
-                                        </p>
+                                        {selectedRecord.conditions ||
+                                            selectedRecord.member_explanation ? (
+                                            <div className="mt-1 space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
+                                                {selectedRecord.conditions ? (
+                                                    <p className="whitespace-pre-line">
+                                                        <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                                            Conditions:{" "}
+                                                        </span>
+                                                        {selectedRecord.conditions}
+                                                    </p>
+                                                ) : null}
+                                                {selectedRecord.member_explanation ? (
+                                                    <p className="whitespace-pre-line">
+                                                        <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                                            Member notice:{" "}
+                                                        </span>
+                                                        {selectedRecord.member_explanation}
+                                                    </p>
+                                                ) : null}
+                                            </div>
+                                        ) : (
+                                            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                                                No subsequent amendments recorded.
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
                             </section>
                         ) : (
                             <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
-                                Select a decision record from the list to inspect its immutable
-                                audit snapshot.
+                                {loading
+                                    ? "Loading audit snapshot..."
+                                    : "Select a decision record from the list to inspect its immutable audit snapshot."}
                             </div>
                         )}
                     </div>

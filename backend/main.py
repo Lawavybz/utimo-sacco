@@ -9,6 +9,7 @@ from app.routers.member_support import router as member_support_router
 from app.routers.loan_documents import router as loan_documents_router
 from app.routers.officer import router as officer_router
 from app.routers.officer_risk import router as officer_risk_router
+from app.routers.committee import router as committee_router
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -32,6 +33,7 @@ app.include_router(member_support_router)
 app.include_router(loan_documents_router)
 app.include_router(officer_router)
 app.include_router(officer_risk_router)
+app.include_router(committee_router)
 
 
 @app.get("/")

@@ -6,7 +6,7 @@ import {
     History,
 } from "lucide-react";
 
-export default function CommitteeCaseTabs({ caseId = "APP-2026-0852" }) {
+export default function CommitteeCaseTabs({ caseId = "" }) {
     const tabs = [
         {
             label: "Case Summary, History & Appraisal",
