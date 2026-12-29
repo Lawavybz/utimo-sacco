@@ -220,7 +220,7 @@ export default function Navbar({
                     type="button"
                     onClick={onToggleSidebar}
                     aria-label="Toggle sidebar"
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#0F294A] transition-colors hover:bg-[#E6F0FA] hover:text-[#1D5BB8] dark:border-white/10 dark:bg-[#183152] dark:text-white dark:hover:bg-[#1D5BB8]/30"
+                    className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#0F294A] transition-colors hover:bg-[#E6F0FA] hover:text-[#1D5BB8] dark:border-white/10 dark:bg-[#183152] dark:text-white dark:hover:bg-[#1D5BB8]/30"
                 >
                     <Menu className="h-5 w-5" />
                 </button>
