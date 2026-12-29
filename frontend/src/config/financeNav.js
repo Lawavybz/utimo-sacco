@@ -3,6 +3,7 @@ import {
     PlusCircle,
     ArrowUpFromLine,
     CreditCard,
+    Banknote,
     ListOrdered,
     RotateCcw,
     Landmark,
@@ -54,6 +55,11 @@ export const financeNavGroups = [
                 label: "Record Loan Repayment",
                 path: "/finance/transactions/repayment",
                 icon: CreditCard,
+            },
+            {
+                label: "Loan Disbursements",
+                path: "/finance/disbursements",
+                icon: Banknote,
             },
             {
                 label: "Transaction History",
