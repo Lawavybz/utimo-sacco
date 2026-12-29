@@ -87,6 +87,7 @@ import FinanceReconciliationPage from './pages/finance/FinanceReconciliationPage
 import FinanceReportsPage from './pages/finance/FinanceReportsPage'
 import FinanceNotificationsPage from './pages/finance/FinanceNotificationsPage'
 import FinanceProfilePage from './pages/finance/FinanceProfilePage'
+import FinanceDividendsPage from './pages/finance/FinanceDividendsPage'
 
 // Session & Route Protection
 import SessionTimeoutGuard from './components/SessionTimeoutGuard'
@@ -245,6 +246,7 @@ export default function App() {
             <Route path="/finance/reports" element={<FinanceReportsPage />} />
             <Route path="/finance/notifications" element={<FinanceNotificationsPage />} />
             <Route path="/finance/profile" element={<FinanceProfilePage />} />
+            <Route path="/finance/dividends" element={<FinanceDividendsPage />} />
           </Route>
         </Routes>
       </BrowserRouter>

@@ -1,95 +1,119 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { Download, PiggyBank, Plus, Search } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { AlertCircle, Download, PiggyBank, RefreshCw, Search } from "lucide-react";
 import StaffLayout from "../../../components/StaffLayout";
-
-const ACCOUNTS = [
-    {
-        accountNo: "SAV-1042-01",
-        memberNo: "UTM-01042",
-        memberName: "Grace Wanjiku Mwangi",
-        type: "Normal Savings",
-        balance: 485200,
-        lastDeposit: "15 Dec 2026",
-        status: "Active",
-    },
-    {
-        accountNo: "SAV-1089-01",
-        memberNo: "UTM-01089",
-        memberName: "David Ochieng Otieno",
-        type: "Fixed Deposit",
-        balance: 620000,
-        lastDeposit: "12 Dec 2026",
-        status: "Active",
-    },
-    {
-        accountNo: "SAV-1154-01",
-        memberNo: "UTM-01154",
-        memberName: "Amina Hassan Mohamed",
-        type: "Normal Savings",
-        balance: 210500,
-        lastDeposit: "24 Dec 2026",
-        status: "Active",
-    },
-    {
-        accountNo: "SAV-0976-01",
-        memberNo: "UTM-00976",
-        memberName: "Peter Kamau Njoroge",
-        type: "Education Savings",
-        balance: 340000,
-        lastDeposit: "04 Dec 2026",
-        status: "Active",
-    },
-    {
-        accountNo: "SAV-1208-01",
-        memberNo: "UTM-01208",
-        memberName: "Faith Chebet Korir",
-        type: "Normal Savings",
-        balance: 45000,
-        lastDeposit: "01 Nov 2026",
-        status: "Pending",
-    },
-    {
-        accountNo: "SAV-0834-01",
-        memberNo: "UTM-00834",
-        memberName: "Johnstone Mutua Musyoka",
-        type: "Normal Savings",
-        balance: 12400,
-        lastDeposit: "18 Mar 2026",
-        status: "Dormant",
-    },
-];
+import { apiRequest } from "../../../api/client";
 
 const STATUS_CLASS = {
     Active:
         "bg-[#DCFCE7] text-[#00210A] dark:bg-emerald-950/70 dark:text-emerald-300",
     Pending:
         "bg-[#FEF3C7] text-[#331200] dark:bg-amber-950/70 dark:text-amber-300",
-    Dormant:
+    Frozen:
+        "bg-[#FEE2E2] text-[#93000B] dark:bg-rose-950/70 dark:text-rose-300",
+    Closed:
         "bg-[#F1F5F9] text-[#334155] dark:bg-slate-800 dark:text-slate-300",
 };
 
-const formatKsh = (v) => `KSh ${v.toLocaleString("en-KE")}`;
+const formatKsh = (v) =>
+    `KSh ${Number(v || 0).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
+
+const formatDate = (iso) => {
+    if (!iso) return "No deposits yet";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("en-KE", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+    });
+};
+
+const escapeCsvCell = (value) => {
+    const str = String(value ?? "");
+    return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+};
 
 export default function SavingsAccountsPage() {
+    const [accounts, setAccounts] = useState([]);
+    const [accountTypes, setAccountTypes] = useState([]);
+    const [kpis, setKpis] = useState({
+        total_balance: 0,
+        total_accounts: 0,
+        active_accounts: 0,
+        active_percent: 0,
+        average_balance: 0,
+    });
     const [search, setSearch] = useState("");
     const [typeFilter, setTypeFilter] = useState("All Types");
     const [statusFilter, setStatusFilter] = useState("All Statuses");
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
-    const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        return ACCOUNTS.filter((acc) => {
-            const matchQ =
-                !q ||
-                acc.accountNo.toLowerCase().includes(q) ||
-                acc.memberNo.toLowerCase().includes(q) ||
-                acc.memberName.toLowerCase().includes(q);
-            const matchType = typeFilter === "All Types" || acc.type === typeFilter;
-            const matchStatus =
-                statusFilter === "All Statuses" || acc.status === statusFilter;
-            return matchQ && matchType && matchStatus;
-        });
+    const loadAccounts = useCallback(async () => {
+        setLoading(true);
+        setError("");
+        try {
+            const params = new URLSearchParams();
+            if (search.trim()) params.set("search", search.trim());
+            if (typeFilter !== "All Types") params.set("account_type", typeFilter);
+            if (statusFilter !== "All Statuses") params.set("status", statusFilter);
+            const qs = params.toString();
+            const res = await apiRequest(
+                `/api/admin/savings/accounts${qs ? `?${qs}` : ""}`
+            );
+            setAccounts(res?.items || []);
+            if (res?.kpis) setKpis(res.kpis);
+            if (res?.account_types) setAccountTypes(res.account_types);
+        } catch (err) {
+            setError(err?.message || "Failed to load savings accounts.");
+        } finally {
+            setLoading(false);
+        }
     }, [search, typeFilter, statusFilter]);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            loadAccounts();
+        }, 180);
+        return () => clearTimeout(timer);
+    }, [loadAccounts]);
+
+    const handleExportCsv = () => {
+        const headers = [
+            "Account No.",
+            "Member No.",
+            "Member Name",
+            "Account Type",
+            "Last Deposit",
+            "Status",
+            "Balance (KSh)",
+        ];
+        const lines = [
+            ["Utimo SACCO — Member Savings Accounts"],
+            [`Exported: ${new Date().toLocaleString("en-KE")}`],
+            [],
+            headers,
+            ...accounts.map((acc) => [
+                acc.account_number,
+                acc.member_number,
+                acc.member_name,
+                acc.type_label,
+                formatDate(acc.last_deposit),
+                acc.status,
+                acc.balance,
+            ]),
+        ];
+        const csv = "\uFEFF" + lines.map((r) => r.map(escapeCsvCell).join(",")).join("\r\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `utimo-savings-accounts-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+    };
 
     return (
         <StaffLayout
@@ -100,35 +124,57 @@ export default function SavingsAccountsPage() {
                 { label: "Savings & Shares", path: "/admin/savings/accounts" },
                 { label: "Accounts" },
             ]}
-            subtitle="Overview of member savings accounts, balances, and account statuses"
+            subtitle="Read-only portfolio overview of member savings balances and account statuses"
             headerActions={
                 <>
                     <button
                         type="button"
-                        onClick={() => window.alert("Exported savings accounts to CSV.")}
-                        className="inline-flex items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-medium text-[#0F294A] hover:bg-[#F8FAFC] sm:text-sm dark:border-white/15 dark:bg-[#183152] dark:text-white"
+                        onClick={loadAccounts}
+                        disabled={loading}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-medium text-[#0F294A] hover:bg-[#F8FAFC] disabled:opacity-50 sm:text-sm dark:border-white/15 dark:bg-[#183152] dark:text-white"
+                    >
+                        <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                        Refresh
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleExportCsv}
+                        disabled={accounts.length === 0}
+                        className="inline-flex items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-medium text-[#0F294A] hover:bg-[#F8FAFC] disabled:opacity-50 sm:text-sm dark:border-white/15 dark:bg-[#183152] dark:text-white"
                     >
                         <Download className="h-4 w-4 text-[#475569] dark:text-[#95ACD4]" />
                         Export CSV
                     </button>
-                    <Link
-                        to="/admin/savings/deposits"
-                        className="inline-flex items-center gap-2 rounded-lg bg-[#1D5BB8] px-3.5 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#004395] sm:text-sm"
-                    >
-                        <Plus className="h-4 w-4" />
-                        Record Deposit
-                    </Link>
                 </>
             }
             onSearch={setSearch}
         >
             <div className="space-y-5">
+                {error && (
+                    <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-[#FEE2E2] px-4 py-3 text-xs font-medium text-[#93000B] sm:text-sm dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        <span>{error}</span>
+                    </div>
+                )}
+
                 {/* KPI Strip */}
                 <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     {[
-                        { label: "Total Savings Balance", value: "KSh 114,350,400", meta: "Across 1,284 accounts" },
-                        { label: "Active Accounts", value: "1,192", meta: "92.8% of total accounts" },
-                        { label: "Average Member Balance", value: "KSh 89,058", meta: "+4.8% vs last quarter" },
+                        {
+                            label: "Total Savings Balance",
+                            value: loading ? "—" : formatKsh(kpis.total_balance),
+                            meta: `Across ${kpis.total_accounts.toLocaleString("en-KE")} accounts`,
+                        },
+                        {
+                            label: "Active Accounts",
+                            value: loading ? "—" : kpis.active_accounts.toLocaleString("en-KE"),
+                            meta: `${kpis.active_percent.toFixed(1)}% of total accounts`,
+                        },
+                        {
+                            label: "Average Member Balance",
+                            value: loading ? "—" : formatKsh(kpis.average_balance),
+                            meta: "Per active saving member",
+                        },
                     ].map((kpi) => (
                         <div
                             key={kpi.label}
@@ -166,10 +212,12 @@ export default function SavingsAccountsPage() {
                             onChange={(e) => setTypeFilter(e.target.value)}
                             className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F294A] outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
                         >
-                            <option>All Types</option>
-                            <option>Normal Savings</option>
-                            <option>Fixed Deposit</option>
-                            <option>Education Savings</option>
+                            <option value="All Types">All Types</option>
+                            {accountTypes.map((t) => (
+                                <option key={t.value} value={t.value}>
+                                    {t.label}
+                                </option>
+                            ))}
                         </select>
 
                         <select
@@ -177,10 +225,11 @@ export default function SavingsAccountsPage() {
                             onChange={(e) => setStatusFilter(e.target.value)}
                             className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F294A] outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
                         >
-                            <option>All Statuses</option>
-                            <option>Active</option>
-                            <option>Pending</option>
-                            <option>Dormant</option>
+                            <option value="All Statuses">All Statuses</option>
+                            <option value="ACTIVE">Active</option>
+                            <option value="PENDING">Pending</option>
+                            <option value="FROZEN">Frozen</option>
+                            <option value="CLOSED">Closed</option>
                         </select>
                     </div>
                 </section>
@@ -200,41 +249,61 @@ export default function SavingsAccountsPage() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E3A5F]">
-                                {filtered.map((acc) => (
-                                    <tr
-                                        key={acc.accountNo}
-                                        className="transition-colors hover:bg-[#F8FAFC] dark:hover:bg-[#183152]/40"
-                                    >
-                                        <td className="tabular-nums whitespace-nowrap px-5 py-4 font-semibold text-[#0F294A] dark:text-white">
-                                            {acc.accountNo}
-                                        </td>
-                                        <td className="px-5 py-4">
-                                            <p className="font-semibold text-[#0F294A] dark:text-white">
-                                                {acc.memberName}
-                                            </p>
-                                            <p className="tabular-nums text-xs text-[#475569] dark:text-[#95ACD4]">
-                                                {acc.memberNo}
-                                            </p>
-                                        </td>
-                                        <td className="px-5 py-4 text-[#475569] dark:text-[#C8D6EE]">
-                                            {acc.type}
-                                        </td>
-                                        <td className="tabular-nums whitespace-nowrap px-5 py-4 text-[#475569] dark:text-[#C8D6EE]">
-                                            {acc.lastDeposit}
-                                        </td>
-                                        <td className="px-5 py-4">
-                                            <span
-                                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_CLASS[acc.status]
-                                                    }`}
-                                            >
-                                                {acc.status}
-                                            </span>
-                                        </td>
-                                        <td className="tabular-nums whitespace-nowrap px-5 py-4 text-right font-semibold text-[#0F294A] dark:text-white">
-                                            {formatKsh(acc.balance)}
+                                {loading ? (
+                                    <tr>
+                                        <td
+                                            colSpan={6}
+                                            className="px-5 py-10 text-center text-xs text-[#64748B] dark:text-[#95ACD4]"
+                                        >
+                                            Loading savings accounts...
                                         </td>
                                     </tr>
-                                ))}
+                                ) : accounts.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={6}
+                                            className="px-5 py-10 text-center text-xs text-[#64748B] dark:text-[#95ACD4]"
+                                        >
+                                            No savings accounts match your current filters.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    accounts.map((acc) => (
+                                        <tr
+                                            key={acc.account_number}
+                                            className="transition-colors hover:bg-[#F8FAFC] dark:hover:bg-[#183152]/40"
+                                        >
+                                            <td className="tabular-nums whitespace-nowrap px-5 py-4 font-semibold text-[#0F294A] dark:text-white">
+                                                {acc.account_number}
+                                            </td>
+                                            <td className="px-5 py-4">
+                                                <p className="font-semibold text-[#0F294A] dark:text-white">
+                                                    {acc.member_name}
+                                                </p>
+                                                <p className="tabular-nums text-xs text-[#475569] dark:text-[#95ACD4]">
+                                                    {acc.member_number}
+                                                </p>
+                                            </td>
+                                            <td className="px-5 py-4 text-[#475569] dark:text-[#C8D6EE]">
+                                                {acc.type_label}
+                                            </td>
+                                            <td className="tabular-nums whitespace-nowrap px-5 py-4 text-[#475569] dark:text-[#C8D6EE]">
+                                                {formatDate(acc.last_deposit)}
+                                            </td>
+                                            <td className="px-5 py-4">
+                                                <span
+                                                    className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_CLASS[acc.status] || STATUS_CLASS.Closed
+                                                        }`}
+                                                >
+                                                    {acc.status}
+                                                </span>
+                                            </td>
+                                            <td className="tabular-nums whitespace-nowrap px-5 py-4 text-right font-semibold text-[#0F294A] dark:text-white">
+                                                {formatKsh(acc.balance)}
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
                             </tbody>
                         </table>
                     </div>

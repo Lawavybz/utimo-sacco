@@ -18,7 +18,7 @@ export default function Navbar({
     isDark,
     onToggleTheme,
     user,
-    notificationCount = 6,
+    notificationCount = 0,
     onSearch,
     profilePath = "/admin/profile",
     notificationsPath = "/admin/notifications",

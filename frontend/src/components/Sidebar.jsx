@@ -5,7 +5,53 @@ import { ADMIN_NAV_GROUPS } from "../config/adminNav";
 import { getDisplayUser, logoutSession } from "../api/client";
 import { useToast } from "../context/ToastContext";
 
-export default function Sidebar({ isOpen, onClose, user }) {
+function getGroupBadgeCount(group, counts) {
+    if (!counts) return 0;
+    if (group.id === "notifications" || group.path === "/admin/notifications") {
+        return Number(counts.unread_notifications || 0);
+    }
+    if (group.id === "members") {
+        return Number(counts.pending_membership_apps || 0);
+    }
+    if (group.id === "savings") {
+        return Number(counts.pending_dividends || 0);
+    }
+    if (group.id === "loans") {
+        return Number(counts.loan_applications_queue || 0);
+    }
+    if (group.id === "transactions") {
+        return (
+            Number(counts.pending_reversals || 0) +
+            Number(counts.pending_withdrawals || 0)
+        );
+    }
+    return 0;
+}
+
+function getItemBadgeCount(item, counts) {
+    if (!counts) return 0;
+    if (item.path === "/admin/members/applications") {
+        return Number(counts.pending_membership_apps || 0);
+    }
+    if (item.path === "/admin/savings/dividends") {
+        return Number(counts.pending_dividends || 0);
+    }
+    if (item.path === "/admin/loans/applications") {
+        return Number(counts.loan_applications_queue || 0);
+    }
+    if (item.path === "/admin/loans/overdue") {
+        return Number(counts.overdue_loans || 0);
+    }
+    if (item.path === "/admin/transactions/reversals") {
+        return Number(counts.pending_reversals || 0);
+    }
+    if (item.path === "/admin/transactions/withdrawals") {
+        return Number(counts.pending_withdrawals || 0);
+    }
+    return 0;
+}
+
+export default function Sidebar({ isOpen, onClose, user, sidebarCounts = {} }) {
     const location = useLocation();
     const navigate = useNavigate();
     const toast = useToast();
@@ -110,6 +156,7 @@ export default function Sidebar({ isOpen, onClose, user }) {
                 <nav className="sidebar-scroll flex-1 space-y-1 overflow-y-auto px-3 py-4">
                     {ADMIN_NAV_GROUPS.map((group) => {
                         const Icon = group.icon;
+                        const groupBadge = getGroupBadgeCount(group, sidebarCounts);
 
                         // Direct link (Dashboard, Notifications)
                         if (!group.items) {
@@ -135,14 +182,14 @@ export default function Sidebar({ isOpen, onClose, user }) {
                                                 />
                                                 <span className="truncate">{group.label}</span>
                                             </span>
-                                            {group.badge > 0 && (
+                                            {groupBadge > 0 && (
                                                 <span
                                                     className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold ${isActive
                                                         ? "bg-[#1D5BB8] text-white"
                                                         : "bg-[#1D5BB8]/25 text-[#EBF1FF]"
                                                         }`}
                                                 >
-                                                    {group.badge}
+                                                    {groupBadge}
                                                 </span>
                                             )}
                                         </>
@@ -179,9 +226,9 @@ export default function Sidebar({ isOpen, onClose, user }) {
                                     </span>
 
                                     <span className="flex items-center gap-2">
-                                        {!isExpanded && group.badge > 0 && (
+                                        {!isExpanded && groupBadge > 0 && (
                                             <span className="tabular-nums rounded-full bg-[#1D5BB8]/25 px-2 py-0.5 text-[11px] font-semibold text-[#EBF1FF]">
-                                                {group.badge}
+                                                {groupBadge}
                                             </span>
                                         )}
                                         <ChevronDown
@@ -200,37 +247,51 @@ export default function Sidebar({ isOpen, onClose, user }) {
                                 >
                                     <div className="overflow-hidden">
                                         <ul className="mt-0.5 ml-5 space-y-0.5 border-l border-white/10 pl-3">
-                                            {group.items.map((item) => (
-                                                <li key={item.path}>
-                                                    <NavLink
-                                                        to={item.path}
-                                                        end
-                                                        onClick={handleNavClick}
-                                                        className={({ isActive }) =>
-                                                            `flex items-center justify-between rounded-md px-2.5 py-2 text-[13px] transition-colors ${isActive
-                                                                ? "bg-[#E6F0FA] font-semibold text-[#002E6A]"
-                                                                : "font-normal text-[#C8D6EE] hover:bg-[#183152] hover:text-white"
-                                                            }`
-                                                        }
-                                                    >
-                                                        {({ isActive }) => (
-                                                            <>
-                                                                <span className="truncate">{item.label}</span>
-                                                                {item.badge > 0 && (
-                                                                    <span
-                                                                        className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${isActive
-                                                                            ? "bg-[#1D5BB8] text-white"
-                                                                            : "bg-white/10 text-[#EBF1FF]"
-                                                                            }`}
-                                                                    >
-                                                                        {item.badge}
-                                                                    </span>
-                                                                )}
-                                                            </>
-                                                        )}
-                                                    </NavLink>
-                                                </li>
-                                            ))}
+                                            {group.items.map((item) => {
+                                                const itemBadge = getItemBadgeCount(item, sidebarCounts);
+                                                const isReversalsDot =
+                                                    (item.path === "/admin/transactions/reversals" ||
+                                                        item.path === "/admin/savings/dividends") &&
+                                                    itemBadge > 0;
+                                                return (
+                                                    <li key={item.path}>
+                                                        <NavLink
+                                                            to={item.path}
+                                                            end
+                                                            onClick={handleNavClick}
+                                                            className={({ isActive }) =>
+                                                                `flex items-center justify-between rounded-md px-2.5 py-2 text-[13px] transition-colors ${isActive
+                                                                    ? "bg-[#E6F0FA] font-semibold text-[#002E6A]"
+                                                                    : "font-normal text-[#C8D6EE] hover:bg-[#183152] hover:text-white"
+                                                                }`
+                                                            }
+                                                        >
+                                                            {({ isActive }) => (
+                                                                <>
+                                                                    <span className="truncate">{item.label}</span>
+                                                                    {isReversalsDot ? (
+                                                                        <span
+                                                                            title={`${itemBadge} pending reversal${itemBadge === 1 ? "" : "s"}`}
+                                                                            className="h-2 w-2 shrink-0 rounded-full bg-[#BF0715]"
+                                                                        />
+                                                                    ) : (
+                                                                        itemBadge > 0 && (
+                                                                            <span
+                                                                                className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${isActive
+                                                                                    ? "bg-[#1D5BB8] text-white"
+                                                                                    : "bg-white/10 text-[#EBF1FF]"
+                                                                                    }`}
+                                                                            >
+                                                                                {itemBadge}
+                                                                            </span>
+                                                                        )
+                                                                    )}
+                                                                </>
+                                                            )}
+                                                        </NavLink>
+                                                    </li>
+                                                );
+                                            })}
                                         </ul>
                                     </div>
                                 </div>

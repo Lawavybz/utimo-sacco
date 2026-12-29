@@ -4,7 +4,16 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -12,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.routers.auth import get_current_user
 from models import User
+from app.core.notifications import notify_role
 
 router = APIRouter(prefix="/api/loans", tags=["Loans"])
 
@@ -446,6 +456,56 @@ def submit_loan_application(
             },
         )
 
+    notify_role(
+        db,
+        "ADMINISTRATOR",
+        event_code="LOAN_APPLICATION_SUBMITTED",
+        title=f"New Loan Application ({app_number})",
+        message=f"A new loan application for KSh {float(body.requested_amount):,.2f} was submitted and awaits review.",
+        target_path="/admin/loans/applications",
+        entity_type="LOAN_APPLICATION",
+        entity_id=loan_application_id,
+        notification_type="INFO",
+    )
+
+    notify_role(
+        db,
+        "CREDIT_OFFICER",
+        event_code="LOAN_APPLICATION_SUBMITTED",
+        title=f"New Loan Application ({app_number})",
+        message=f"A new loan application for KSh {float(body.requested_amount):,.2f} is ready for pickup in the queue.",
+        target_path=f"/officer/applications/{app_number}",
+        entity_type="LOAN_APPLICATION",
+        entity_id=loan_application_id,
+        notification_type="PENDING",
+    )
+
+    for g_member_id in unique_guarantors.keys():
+        g_uid = db.execute(
+            text(
+                "SELECT user_id FROM users WHERE member_id = :mid AND user_type = 'MEMBER' LIMIT 1"
+            ),
+            {"mid": g_member_id},
+        ).scalar()
+        if g_uid:
+            db.execute(
+                text(
+                    """
+                    INSERT INTO notifications
+                        (user_id, event_code, notification_type, title, message, target_path, entity_type, entity_id)
+                    VALUES
+                        (:uid, 'GUARANTOR_INVITED', 'PENDING', :title, :msg,
+                         '/member/loans/requests', 'LOAN_APPLICATION', :eid)
+                    """
+                ),
+                {
+                    "uid": int(g_uid),
+                    "title": f"Guarantor Request ({app_number})",
+                    "msg": f"You have been requested to guarantee loan application {app_number} (KSh {float(body.requested_amount):,.2f}).",
+                    "eid": loan_application_id,
+                },
+            )
+
     db.commit()
 
     return {
@@ -750,9 +810,9 @@ def get_my_active_loans(
 
     return {"read_only": True, "items": items}
 
-
-    
     # ---------- Requests: Guarantor Consent & Officer Info Requests ----------
+
+
 INFO_UPLOAD_ROOT = Path(__file__).resolve().parents[2] / "uploads" / "loan_applications"
 MAX_INFO_FILE_BYTES = 5 * 1024 * 1024  # 5 MB
 ALLOWED_INFO_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png"}
@@ -844,8 +904,12 @@ def list_my_guarantor_requests(
                 "guarantor_can_have_active_loan": bool(
                     r["guarantor_can_have_active_loan"]
                 ),
-                "response_at": r["response_at"].isoformat() if r["response_at"] else None,
-                "recorded_at": r["recorded_at"].isoformat() if r["recorded_at"] else None,
+                "response_at": r["response_at"].isoformat()
+                if r["response_at"]
+                else None,
+                "recorded_at": r["recorded_at"].isoformat()
+                if r["recorded_at"]
+                else None,
             }
         )
 
@@ -1098,7 +1162,9 @@ def list_my_info_requests(
             )
             resp_list.append(
                 {
-                    "loan_information_response_id": resp["loan_information_response_id"],
+                    "loan_information_response_id": resp[
+                        "loan_information_response_id"
+                    ],
                     "response_message": resp["response_message"],
                     "created_at": resp["created_at"].isoformat()
                     if resp["created_at"]
@@ -1222,7 +1288,9 @@ async def respond_to_info_request(
         app_dir = INFO_UPLOAD_ROOT / str(req_row["loan_application_id"])
         app_dir.mkdir(parents=True, exist_ok=True)
         stored_name = f"{uuid.uuid4().hex}{ext}"
-        storage_key = f"loan_applications/{req_row['loan_application_id']}/{stored_name}"
+        storage_key = (
+            f"loan_applications/{req_row['loan_application_id']}/{stored_name}"
+        )
         (app_dir / stored_name).write_bytes(contents)
 
         saved_file_meta = {
@@ -1335,7 +1403,11 @@ async def respond_to_info_request(
             "title": f"Member Responded ({req_row['application_number']})",
             "message": (
                 f"The applicant replied to your information request on {req_row['application_number']}"
-                + (f" and uploaded {saved_file_meta['original_filename']}." if saved_file_meta else ".")
+                + (
+                    f" and uploaded {saved_file_meta['original_filename']}."
+                    if saved_file_meta
+                    else "."
+                )
             ),
             "target_path": f"/officer/applications/{req_row['application_number']}",
             "entity_id": req_row["loan_application_id"],
@@ -1348,6 +1420,8 @@ async def respond_to_info_request(
         "loan_information_request_id": request_id,
         "loan_information_response_id": response_id,
         "status": "RESPONDED",
-        "uploaded_file": saved_file_meta["original_filename"] if saved_file_meta else None,
+        "uploaded_file": saved_file_meta["original_filename"]
+        if saved_file_meta
+        else None,
         "message": "Your response has been sent to the Credit Officer.",
     }

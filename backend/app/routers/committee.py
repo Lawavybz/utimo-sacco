@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.routers.auth import get_current_user, get_user_roles
 from models import User
+from app.core.notifications import notify_role
 
 router = APIRouter(prefix="/api/committee", tags=["Credit Committee"])
 
@@ -45,7 +46,9 @@ class CommitteeDecisionRequest(BaseModel):
     conditions: Optional[str] = None
     internal_reason: str = Field(..., min_length=5, max_length=4000)
     member_explanation: Optional[str] = Field(None, max_length=2000)
-    vote: Optional[str] = Field(None, description="Optional personal vote: APPROVE/ADJUST/DECLINE/ABSTAIN")
+    vote: Optional[str] = Field(
+        None, description="Optional personal vote: APPROVE/ADJUST/DECLINE/ABSTAIN"
+    )
 
 
 # ---------- Helpers ----------
@@ -337,15 +340,21 @@ def get_committee_dashboard(
                 "loan_application_id": r["loan_application_id"],
                 "application_number": r["application_number"],
                 "member_number": r["member_number"],
-                "member_name": _full_name(r["first_name"], r["middle_name"], r["last_name"]),
+                "member_name": _full_name(
+                    r["first_name"], r["middle_name"], r["last_name"]
+                ),
                 "product_name": r["product_name"],
                 "requested_amount": _to_float(r["requested_amount"]),
                 "requested_term_months": r["requested_term_months"],
                 "recommendation": r["recommendation"],
-                "recommended_amount": _to_float(r["recommended_amount"]) if r["recommended_amount"] is not None else None,
+                "recommended_amount": _to_float(r["recommended_amount"])
+                if r["recommended_amount"] is not None
+                else None,
                 "officer_name": r["officer_name"],
                 "risk_tier": r["risk_tier"],
-                "default_probability": _to_float(r["default_probability"]) if r["default_probability"] is not None else None,
+                "default_probability": _to_float(r["default_probability"])
+                if r["default_probability"] is not None
+                else None,
                 "status": r["status"],
                 "updated_at": _iso(r["updated_at"]),
             }
@@ -356,10 +365,14 @@ def get_committee_dashboard(
                 "committee_decision_id": r["committee_decision_id"],
                 "application_number": r["application_number"],
                 "member_number": r["member_number"],
-                "member_name": _full_name(r["first_name"], r["middle_name"], r["last_name"]),
+                "member_name": _full_name(
+                    r["first_name"], r["middle_name"], r["last_name"]
+                ),
                 "product_name": r["product_name"],
                 "outcome": r["outcome"],
-                "approved_amount": _to_float(r["approved_amount"]) if r["approved_amount"] is not None else None,
+                "approved_amount": _to_float(r["approved_amount"])
+                if r["approved_amount"] is not None
+                else None,
                 "approved_term_months": r["approved_term_months"],
                 "decision_round": r["decision_round"],
                 "recorded_by_name": r["recorded_by_name"],
@@ -481,7 +494,9 @@ def list_committee_queue(
                 "application_number": r["application_number"],
                 "member_id": r["member_id"],
                 "member_number": r["member_number"],
-                "member_name": _full_name(r["first_name"], r["middle_name"], r["last_name"]),
+                "member_name": _full_name(
+                    r["first_name"], r["middle_name"], r["last_name"]
+                ),
                 "product_name": r["product_name"],
                 "product_code": r["product_code"],
                 "requested_amount": _to_float(r["requested_amount"]),
@@ -490,15 +505,21 @@ def list_committee_queue(
                 "status": r["status"],
                 "appraisal_version": r["appraisal_version"],
                 "recommendation": r["recommendation"],
-                "recommended_amount": _to_float(r["recommended_amount"]) if r["recommended_amount"] is not None else None,
+                "recommended_amount": _to_float(r["recommended_amount"])
+                if r["recommended_amount"] is not None
+                else None,
                 "recommended_term_months": r["recommended_term_months"],
                 "appraisal_submitted_at": _iso(r["appraisal_submitted_at"]),
                 "officer_name": r["officer_name"],
                 "risk_tier": r["risk_tier"],
-                "default_probability": _to_float(r["default_probability"]) if r["default_probability"] is not None else None,
+                "default_probability": _to_float(r["default_probability"])
+                if r["default_probability"] is not None
+                else None,
                 "assessment_status": r["assessment_status"],
                 "latest_outcome": r["latest_outcome"],
-                "latest_approved_amount": _to_float(r["latest_approved_amount"]) if r["latest_approved_amount"] is not None else None,
+                "latest_approved_amount": _to_float(r["latest_approved_amount"])
+                if r["latest_approved_amount"] is not None
+                else None,
                 "latest_decided_at": _iso(r["latest_decided_at"]),
                 "submitted_at": _iso(r["submitted_at"]),
                 "updated_at": _iso(r["updated_at"]),
@@ -706,10 +727,16 @@ def get_committee_case_detail(
         risk_data = {
             "risk_assessment_id": ra["risk_assessment_id"],
             "assessment_status": ra["assessment_status"],
-            "default_probability": _to_float(ra["default_probability"]) if ra["default_probability"] is not None else None,
+            "default_probability": _to_float(ra["default_probability"])
+            if ra["default_probability"] is not None
+            else None,
             "risk_tier": ra["risk_tier"],
-            "suggested_amount": _to_float(ra["suggested_amount"]) if ra["suggested_amount"] is not None else None,
-            "policy_cap_amount": _to_float(ra["policy_cap_amount"]) if ra["policy_cap_amount"] is not None else None,
+            "suggested_amount": _to_float(ra["suggested_amount"])
+            if ra["suggested_amount"] is not None
+            else None,
+            "policy_cap_amount": _to_float(ra["policy_cap_amount"])
+            if ra["policy_cap_amount"] is not None
+            else None,
             "baseline_probability": raw_payload.get("baseline_probability"),
             "data_quality": raw_payload.get("data_quality"),
             "missing_fields": raw_payload.get("missing_fields") or [],
@@ -721,7 +748,9 @@ def get_committee_case_detail(
                 {
                     "factor_code": f["factor_code"],
                     "display_label": f["display_label"],
-                    "contribution_value": _to_float(f["contribution_value"]) if f["contribution_value"] is not None else None,
+                    "contribution_value": _to_float(f["contribution_value"])
+                    if f["contribution_value"] is not None
+                    else None,
                     "direction": f["direction"],
                     "rank_order": f["rank_order"],
                     "explanation_text": f["explanation_text"],
@@ -791,14 +820,18 @@ def get_committee_case_detail(
             "version_number": app_row["version_number"],
             "annual_interest_rate": _to_float(app_row["annual_interest_rate"]),
             "interest_method": app_row["interest_method"],
-            "maximum_savings_multiplier": _to_float(app_row["maximum_savings_multiplier"]),
+            "maximum_savings_multiplier": _to_float(
+                app_row["maximum_savings_multiplier"]
+            ),
             "repayment_frequency": app_row["repayment_frequency"],
             "required_guarantor_count": app_row["required_guarantor_count"],
             "requested_amount": _to_float(app_row["requested_amount"]),
             "requested_term_months": app_row["requested_term_months"],
             "purpose_code": app_row["purpose_code"],
             "purpose_details": app_row["purpose_details"],
-            "declared_monthly_income": _to_float(app_row["declared_monthly_income"]) if app_row["declared_monthly_income"] is not None else None,
+            "declared_monthly_income": _to_float(app_row["declared_monthly_income"])
+            if app_row["declared_monthly_income"] is not None
+            else None,
             "income_source": app_row["income_source"],
             "status": app_row["status"],
             "assigned_officer_name": app_row["assigned_officer_name"],
@@ -809,7 +842,9 @@ def get_committee_case_detail(
         "member": {
             "member_id": app_row["member_id"],
             "member_number": app_row["member_number"],
-            "full_name": _full_name(app_row["first_name"], app_row["middle_name"], app_row["last_name"]),
+            "full_name": _full_name(
+                app_row["first_name"], app_row["middle_name"], app_row["last_name"]
+            ),
             "phone_e164": app_row["phone_e164"],
             "email": app_row["email"],
             "status": app_row["member_status"],
@@ -823,8 +858,12 @@ def get_committee_case_detail(
             {
                 "id": g["loan_application_guarantor_id"],
                 "member_number": g["member_number"],
-                "full_name": _full_name(g["first_name"], g["middle_name"], g["last_name"]),
-                "guarantee_amount": _to_float(g["guarantee_amount"]) if g["guarantee_amount"] is not None else None,
+                "full_name": _full_name(
+                    g["first_name"], g["middle_name"], g["last_name"]
+                ),
+                "guarantee_amount": _to_float(g["guarantee_amount"])
+                if g["guarantee_amount"] is not None
+                else None,
                 "status": g["status"],
                 "response_at": _iso(g["response_at"]),
             }
@@ -847,7 +886,9 @@ def get_committee_case_detail(
                 "loan_appraisal_id": a["loan_appraisal_id"],
                 "version_number": a["version_number"],
                 "recommendation": a["recommendation"],
-                "recommended_amount": _to_float(a["recommended_amount"]) if a["recommended_amount"] is not None else None,
+                "recommended_amount": _to_float(a["recommended_amount"])
+                if a["recommended_amount"] is not None
+                else None,
                 "recommended_term_months": a["recommended_term_months"],
                 "evidence_summary": a["evidence_summary"],
                 "policy_notes": a["policy_notes"],
@@ -865,7 +906,9 @@ def get_committee_case_detail(
                 "committee_decision_id": d["committee_decision_id"],
                 "decision_round": d["decision_round"],
                 "outcome": d["outcome"],
-                "approved_amount": _to_float(d["approved_amount"]) if d["approved_amount"] is not None else None,
+                "approved_amount": _to_float(d["approved_amount"])
+                if d["approved_amount"] is not None
+                else None,
                 "approved_term_months": d["approved_term_months"],
                 "conditions": d["conditions"],
                 "internal_reason": d["internal_reason"],
@@ -1045,12 +1088,12 @@ def record_committee_decision(
     # Create loans record atomically if APPROVED or ADJUSTED and not already created
     loan_number = None
     if outcome in ("APPROVED", "ADJUSTED"):
-        existing_loan = (
-            db.execute(
-                text("SELECT loan_number FROM loans WHERE loan_application_id = :app_id LIMIT 1"),
-                {"app_id": app_id},
-            ).scalar()
-        )
+        existing_loan = db.execute(
+            text(
+                "SELECT loan_number FROM loans WHERE loan_application_id = :app_id LIMIT 1"
+            ),
+            {"app_id": app_id},
+        ).scalar()
         if existing_loan:
             loan_number = existing_loan
         else:
@@ -1138,6 +1181,33 @@ def record_committee_decision(
             },
         )
 
+    notify_role(
+        db,
+        "ADMINISTRATOR",
+        event_code=f"COMMITTEE_{outcome}",
+        title=f"Committee Decision: {app_row['application_number']}",
+        message=f"Outcome recorded: {outcome.replace('_', ' ').title()} (round {next_round}).",
+        target_path="/admin/loans/applications",
+        entity_type="LOAN_APPLICATION",
+        entity_id=app_id,
+        notification_type="SUCCESS" if outcome == "APPROVED" else "INFO",
+        exclude_user_id=current_user.user_id,
+    )
+
+    if outcome in ("APPROVED", "ADJUSTED"):
+        notify_role(
+            db,
+            "ACCOUNTANT",
+            event_code=f"LOAN_{outcome}_FOR_DISBURSEMENT",
+            title=f"Approved Loan Ready ({loan_number or app_row['application_number']})",
+            message=f"{app_row['application_number']} was {outcome.lower()} for KSh {float(approved_amount or 0):,.2f} and awaits disbursement.",
+            target_path="/finance/transactions",
+            entity_type="LOAN_APPLICATION",
+            entity_id=app_id,
+            notification_type="SUCCESS",
+            exclude_user_id=current_user.user_id,
+        )
+
     db.commit()
 
     return {
@@ -1223,17 +1293,23 @@ def list_committee_decisions(
                 "decision_round": r["decision_round"],
                 "application_number": r["application_number"],
                 "member_number": r["member_number"],
-                "member_name": _full_name(r["first_name"], r["middle_name"], r["last_name"]),
+                "member_name": _full_name(
+                    r["first_name"], r["middle_name"], r["last_name"]
+                ),
                 "product_name": r["product_name"],
                 "requested_amount": _to_float(r["requested_amount"]),
                 "outcome": r["outcome"],
-                "approved_amount": _to_float(r["approved_amount"]) if r["approved_amount"] is not None else None,
+                "approved_amount": _to_float(r["approved_amount"])
+                if r["approved_amount"] is not None
+                else None,
                 "approved_term_months": r["approved_term_months"],
                 "conditions": r["conditions"],
                 "internal_reason": r["internal_reason"],
                 "member_explanation": r["member_explanation"],
                 "risk_tier": r["risk_tier"],
-                "default_probability": _to_float(r["default_probability"]) if r["default_probability"] is not None else None,
+                "default_probability": _to_float(r["default_probability"])
+                if r["default_probability"] is not None
+                else None,
                 "recorded_by_name": r["recorded_by_name"],
                 "recorded_at": _iso(r["recorded_at"]),
             }
@@ -1288,7 +1364,9 @@ def get_committee_reports(
 
     awaiting = (
         db.execute(
-            text("SELECT COUNT(*) FROM loan_applications WHERE status = 'AWAITING_COMMITTEE'")
+            text(
+                "SELECT COUNT(*) FROM loan_applications WHERE status = 'AWAITING_COMMITTEE'"
+            )
         ).scalar()
         or 0
     )

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.routers.auth import get_current_user, get_user_roles
 from models import User
+from app.core.notifications import notify_role
 
 router = APIRouter(prefix="/api/members/me", tags=["Member Notices & Support"])
 
@@ -364,6 +365,19 @@ def create_support_request(
             "message": message_text,
         },
     )
+
+    notify_role(
+        db,
+        "ADMINISTRATOR",
+        event_code="SUPPORT_REQUEST_OPENED",
+        title=f"New Support Request ({request_number})",
+        message=f"{category.replace('_', ' ').title()}: {subject}",
+        target_path="/admin/members",
+        entity_type="SUPPORT_REQUEST",
+        entity_id=support_request_id,
+        notification_type="INFO",
+    )
+
     db.commit()
 
     return {
@@ -462,6 +476,18 @@ def add_support_reply(
             ),
             {"request_id": support_request_id},
         )
+        
+    notify_role(
+        db,
+        "ADMINISTRATOR",
+        event_code="SUPPORT_REQUEST_REPLIED",
+        title=f"Member Replied to Support Ticket (#{support_request_id})",
+        message=reply_text[:200],
+        target_path="/admin/members",
+        entity_type="SUPPORT_REQUEST",
+        entity_id=support_request_id,
+        notification_type="INFO",
+    )    
 
     db.commit()
 

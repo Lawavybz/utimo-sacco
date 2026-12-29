@@ -54,3 +54,57 @@ def send_otp_email(to_email: str, otp_code: str) -> None:
         server.starttls()
         server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
         server.send_message(msg)
+
+
+def send_member_welcome_email(
+    to_email: str, full_name: str, member_number: str, temp_pin: str
+) -> None:
+    """Send a newly approved member their Member Number and temporary 4-digit PIN."""
+    if not settings.SMTP_USER or not settings.SMTP_PASSWORD:
+        raise RuntimeError(
+            "SMTP credentials missing. Check SMTP_USER and SMTP_PASSWORD in .env."
+        )
+
+    msg = EmailMessage()
+    msg["Subject"] = "Welcome to Utimo SACCO — Your Member Login Details"
+    msg["From"] = f"{settings.SMTP_FROM_NAME} <{settings.SMTP_USER}>"
+    msg["To"] = to_email
+
+    msg.set_content(
+        f"Hello {full_name},\n\n"
+        "Your Utimo SACCO membership application has been approved.\n\n"
+        f"Member Number: {member_number}\n"
+        f"Temporary PIN: {temp_pin}\n\n"
+        "Sign in to the Member Portal using your Member Number and Temporary PIN.\n"
+        "For your security, do not share your PIN with anyone."
+    )
+
+    msg.add_alternative(
+        f"""
+        <div style="font-family:Poppins,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
+          <h2 style="color:#0F294A;margin:0 0 8px;">Welcome to Utimo SACCO</h2>
+          <p style="color:#475569;font-size:14px;margin:0 0 18px;">
+            Hello <strong>{full_name}</strong>, your membership application has been approved. Use the details below to sign in to the Member Portal:
+          </p>
+          <div style="background:#EFF4FF;border-radius:10px;padding:16px;margin-bottom:18px;">
+            <p style="margin:0 0 8px;font-size:13px;color:#475569;">
+              Member Number:<br/>
+              <strong style="font-size:20px;color:#0F294A;letter-spacing:1px;">{member_number}</strong>
+            </p>
+            <p style="margin:0;font-size:13px;color:#475569;">
+              Temporary 4-Digit PIN:<br/>
+              <strong style="font-size:24px;color:#1D5BB8;letter-spacing:6px;">{temp_pin}</strong>
+            </p>
+          </div>
+          <p style="color:#64748b;font-size:12px;margin:0;">
+            Keep these credentials private and never share your PIN with anyone.
+          </p>
+        </div>
+        """,
+        subtype="html",
+    )
+
+    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
+        server.starttls()
+        server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+        server.send_message(msg)

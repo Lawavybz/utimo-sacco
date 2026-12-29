@@ -1,83 +1,98 @@
-import { useState } from "react";
-import { Building2, Plus, Search, Users, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Building2, Loader2, Plus, Search, Users, X } from "lucide-react";
 import StaffLayout from "../../../components/StaffLayout";
+import { apiRequest } from "../../../api/client";
 
-const INITIAL_GROUPS = [
-    {
-        id: "GRP-01",
-        name: "Nairobi Teachers",
-        region: "Nairobi County",
-        members: 312,
-        savings: 42600000,
-        officer: "Samuel Kiprop",
-    },
-    {
-        id: "GRP-02",
-        name: "Kisumu Traders",
-        region: "Kisumu County",
-        members: 245,
-        savings: 28450000,
-        officer: "Mercy Akinyi",
-    },
-    {
-        id: "GRP-03",
-        name: "Mombasa Coastal",
-        region: "Mombasa County",
-        members: 218,
-        savings: 24900000,
-        officer: "Beatrice Njeri",
-    },
-    {
-        id: "GRP-04",
-        name: "Kiambu Agribusiness",
-        region: "Kiambu County",
-        members: 194,
-        savings: 19800000,
-        officer: "Samuel Kiprop",
-    },
-    {
-        id: "GRP-05",
-        name: "Eldoret Dairy",
-        region: "Uasin Gishu County",
-        members: 165,
-        savings: 15200000,
-        officer: "Mercy Akinyi",
-    },
-    {
-        id: "GRP-06",
-        name: "Machakos Civil",
-        region: "Machakos County",
-        members: 150,
-        savings: 11900000,
-        officer: "Beatrice Njeri",
-    },
-];
+function formatSavings(amount) {
+    const value = Number(amount || 0);
+    if (Math.abs(value) >= 1_000_000) {
+        return `KSh ${(value / 1_000_000).toFixed(1)}M`;
+    }
+    return `KSh ${value.toLocaleString("en-KE", {
+        minimumFractionDigits: value % 1 === 0 ? 0 : 2,
+        maximumFractionDigits: 2,
+    })}`;
+}
+
+function getErrorMessage(err, fallback = "Something went wrong.") {
+    if (!err) return fallback;
+    if (typeof err === "string") return err;
+    if (typeof err.detail === "string") return err.detail;
+    if (typeof err.message === "string") return err.message;
+    return fallback;
+}
 
 export default function MemberGroupsPage() {
-    const [groups, setGroups] = useState(INITIAL_GROUPS);
+    const [groups, setGroups] = useState([]);
     const [search, setSearch] = useState("");
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+
     const [modalOpen, setModalOpen] = useState(false);
-    const [newGroup, setNewGroup] = useState({ name: "", region: "", officer: "" });
+    const [saving, setSaving] = useState(false);
+    const [formError, setFormError] = useState("");
+    const [newGroup, setNewGroup] = useState({
+        branch_code: "",
+        branch_name: "",
+        address: "",
+        phone: "",
+    });
 
-    const filtered = groups.filter(
-        (g) =>
-            g.name.toLowerCase().includes(search.trim().toLowerCase()) ||
-            g.region.toLowerCase().includes(search.trim().toLowerCase())
-    );
+    const loadGroups = useCallback(async () => {
+        setLoading(true);
+        setError("");
+        try {
+            const data = await apiRequest("/api/admin/branches");
+            setGroups(data.items || []);
+        } catch (err) {
+            setError(getErrorMessage(err, "Failed to load member groups."));
+        } finally {
+            setLoading(false);
+        }
+    }, []);
 
-    const handleCreate = (e) => {
+    useEffect(() => {
+        loadGroups();
+    }, [loadGroups]);
+
+    const filtered = groups.filter((g) => {
+        const q = search.trim().toLowerCase();
+        if (!q) return true;
+        return (
+            g.branch_name.toLowerCase().includes(q) ||
+            g.branch_code.toLowerCase().includes(q) ||
+            (g.address || "").toLowerCase().includes(q) ||
+            (g.assigned_officer || "").toLowerCase().includes(q)
+        );
+    });
+
+    const handleCreate = async (e) => {
         e.preventDefault();
-        const created = {
-            id: `GRP-0${groups.length + 1}`,
-            name: newGroup.name,
-            region: newGroup.region,
-            officer: newGroup.officer || "Beatrice Njeri",
-            members: 0,
-            savings: 0,
-        };
-        setGroups((prev) => [created, ...prev]);
-        setNewGroup({ name: "", region: "", officer: "" });
-        setModalOpen(false);
+        setSaving(true);
+        setFormError("");
+        try {
+            await apiRequest("/api/admin/branches", {
+                method: "POST",
+                body: JSON.stringify({
+                    branch_name: newGroup.branch_name.trim(),
+                    branch_code: newGroup.branch_code.trim() || null,
+                    address: newGroup.address.trim() || null,
+                    phone: newGroup.phone.trim() || null,
+                }),
+            });
+            setNewGroup({
+                branch_code: "",
+                branch_name: "",
+                address: "",
+                phone: "",
+            });
+            setModalOpen(false);
+            await loadGroups();
+        } catch (err) {
+            setFormError(getErrorMessage(err, "Failed to create member group."));
+        } finally {
+            setSaving(false);
+        }
     };
 
     return (
@@ -93,7 +108,10 @@ export default function MemberGroupsPage() {
             headerActions={
                 <button
                     type="button"
-                    onClick={() => setModalOpen(true)}
+                    onClick={() => {
+                        setFormError("");
+                        setModalOpen(true);
+                    }}
                     className="inline-flex items-center gap-2 rounded-lg bg-[#1D5BB8] px-3.5 py-2 text-xs font-medium text-white shadow-xs transition-colors hover:bg-[#004395] sm:text-sm"
                 >
                     <Plus className="h-4 w-4" />
@@ -114,57 +132,74 @@ export default function MemberGroupsPage() {
                     />
                 </div>
 
-                <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                    {filtered.map((group) => (
-                        <div
-                            key={group.id}
-                            className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs transition-shadow hover:shadow-sm dark:border-[#1E3A5F] dark:bg-[#0F294A]"
-                        >
-                            <div className="flex items-start justify-between gap-3">
-                                <div>
-                                    <span className="tabular-nums text-[11px] font-semibold text-[#1D5BB8] dark:text-[#60A5FA]">
-                                        {group.id}
+                {error && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+                        {error}
+                    </div>
+                )}
+
+                {loading ? (
+                    <div className="flex items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-5 py-14 text-sm text-[#475569] shadow-xs dark:border-[#1E3A5F] dark:bg-[#0F294A] dark:text-[#95ACD4]">
+                        <Loader2 className="h-4 w-4 animate-spin text-[#1D5BB8]" />
+                        Loading member groups...
+                    </div>
+                ) : filtered.length === 0 ? (
+                    <div className="rounded-xl border border-[#E2E8F0] bg-white px-5 py-14 text-center text-sm text-[#475569] shadow-xs dark:border-[#1E3A5F] dark:bg-[#0F294A] dark:text-[#95ACD4]">
+                        No member groups match your search.
+                    </div>
+                ) : (
+                    <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                        {filtered.map((group) => (
+                            <div
+                                key={group.branch_id}
+                                className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs transition-shadow hover:shadow-sm dark:border-[#1E3A5F] dark:bg-[#0F294A]"
+                            >
+                                <div className="flex items-start justify-between gap-3">
+                                    <div>
+                                        <span className="tabular-nums text-[11px] font-semibold text-[#1D5BB8] dark:text-[#60A5FA]">
+                                            {group.branch_code}
+                                        </span>
+                                        <h3 className="text-base font-semibold text-[#0F294A] dark:text-white">
+                                            {group.branch_name}
+                                        </h3>
+                                        <p className="text-xs text-[#475569] dark:text-[#95ACD4]">
+                                            {group.address || "—"}
+                                        </p>
+                                    </div>
+                                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E6F0FA] text-[#1D5BB8] dark:bg-[#183152] dark:text-[#60A5FA]">
+                                        <Users className="h-[18px] w-[18px]" />
+                                    </div>
+                                </div>
+
+                                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#E2E8F0] pt-4 dark:border-[#1E3A5F]">
+                                    <div>
+                                        <p className="text-[11px] text-[#475569] dark:text-[#95ACD4]">
+                                            Members
+                                        </p>
+                                        <p className="tabular-nums text-lg font-bold text-[#0F294A] dark:text-white">
+                                            {group.member_count.toLocaleString("en-KE")}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <p className="text-[11px] text-[#475569] dark:text-[#95ACD4]">
+                                            Total Savings
+                                        </p>
+                                        <p className="tabular-nums text-lg font-bold text-[#0F294A] dark:text-white">
+                                            {formatSavings(group.total_savings)}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <p className="mt-3 text-xs text-[#475569] dark:text-[#95ACD4]">
+                                    Assigned Officer:{" "}
+                                    <span className="font-medium text-[#0F294A] dark:text-white">
+                                        {group.assigned_officer}
                                     </span>
-                                    <h3 className="text-base font-semibold text-[#0F294A] dark:text-white">
-                                        {group.name}
-                                    </h3>
-                                    <p className="text-xs text-[#475569] dark:text-[#95ACD4]">
-                                        {group.region}
-                                    </p>
-                                </div>
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E6F0FA] text-[#1D5BB8] dark:bg-[#183152] dark:text-[#60A5FA]">
-                                    <Users className="h-[18px] w-[18px]" />
-                                </div>
+                                </p>
                             </div>
-
-                            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#E2E8F0] pt-4 dark:border-[#1E3A5F]">
-                                <div>
-                                    <p className="text-[11px] text-[#475569] dark:text-[#95ACD4]">
-                                        Members
-                                    </p>
-                                    <p className="tabular-nums text-lg font-bold text-[#0F294A] dark:text-white">
-                                        {group.members}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-[11px] text-[#475569] dark:text-[#95ACD4]">
-                                        Total Savings
-                                    </p>
-                                    <p className="tabular-nums text-lg font-bold text-[#0F294A] dark:text-white">
-                                        KSh {(group.savings / 1_000_000).toFixed(1)}M
-                                    </p>
-                                </div>
-                            </div>
-
-                            <p className="mt-3 text-xs text-[#475569] dark:text-[#95ACD4]">
-                                Assigned Officer:{" "}
-                                <span className="font-medium text-[#0F294A] dark:text-white">
-                                    {group.officer}
-                                </span>
-                            </p>
-                        </div>
-                    ))}
-                </section>
+                        ))}
+                    </section>
+                )}
             </div>
 
             {modalOpen && (
@@ -186,6 +221,12 @@ export default function MemberGroupsPage() {
                             </button>
                         </div>
 
+                        {formError && (
+                            <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+                                {formError}
+                            </div>
+                        )}
+
                         <div className="space-y-3.5">
                             <label className="block">
                                 <span className="mb-1 block text-xs font-semibold text-[#0F294A] dark:text-[#EBF1FF]">
@@ -193,39 +234,64 @@ export default function MemberGroupsPage() {
                                 </span>
                                 <input
                                     required
-                                    value={newGroup.name}
+                                    value={newGroup.branch_name}
                                     onChange={(e) =>
-                                        setNewGroup((prev) => ({ ...prev, name: e.target.value }))
+                                        setNewGroup((prev) => ({
+                                            ...prev,
+                                            branch_name: e.target.value,
+                                        }))
                                     }
-                                    placeholder="e.g., Nakuru Health Workers"
-                                    className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
+                                    placeholder="e.g., Mombasa Coastal Branch"
+                                    className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm text-[#0F294A] outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
                                 />
                             </label>
                             <label className="block">
                                 <span className="mb-1 block text-xs font-semibold text-[#0F294A] dark:text-[#EBF1FF]">
-                                    County / Branch *
+                                    Group Code
+                                </span>
+                                <input
+                                    value={newGroup.branch_code}
+                                    onChange={(e) =>
+                                        setNewGroup((prev) => ({
+                                            ...prev,
+                                            branch_code: e.target.value,
+                                        }))
+                                    }
+                                    placeholder="Auto-generated if left blank (e.g., GRP-02)"
+                                    className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm uppercase text-[#0F294A] outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
+                                />
+                            </label>
+                            <label className="block">
+                                <span className="mb-1 block text-xs font-semibold text-[#0F294A] dark:text-[#EBF1FF]">
+                                    County / Address *
                                 </span>
                                 <input
                                     required
-                                    value={newGroup.region}
+                                    value={newGroup.address}
                                     onChange={(e) =>
-                                        setNewGroup((prev) => ({ ...prev, region: e.target.value }))
+                                        setNewGroup((prev) => ({
+                                            ...prev,
+                                            address: e.target.value,
+                                        }))
                                     }
-                                    placeholder="e.g., Nakuru County"
-                                    className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
+                                    placeholder="e.g., Mombasa County"
+                                    className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm text-[#0F294A] outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
                                 />
                             </label>
                             <label className="block">
                                 <span className="mb-1 block text-xs font-semibold text-[#0F294A] dark:text-[#EBF1FF]">
-                                    Assigned Officer
+                                    Phone
                                 </span>
                                 <input
-                                    value={newGroup.officer}
+                                    value={newGroup.phone}
                                     onChange={(e) =>
-                                        setNewGroup((prev) => ({ ...prev, officer: e.target.value }))
+                                        setNewGroup((prev) => ({
+                                            ...prev,
+                                            phone: e.target.value,
+                                        }))
                                     }
-                                    placeholder="e.g., Samuel Kiprop"
-                                    className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
+                                    placeholder="e.g., +254 712 345 678"
+                                    className="tabular-nums h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm text-[#0F294A] outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
                                 />
                             </label>
                         </div>
@@ -240,9 +306,10 @@ export default function MemberGroupsPage() {
                             </button>
                             <button
                                 type="submit"
-                                className="rounded-lg bg-[#1D5BB8] px-4 py-2 text-xs font-medium text-white hover:bg-[#004395]"
+                                disabled={saving}
+                                className="rounded-lg bg-[#1D5BB8] px-4 py-2 text-xs font-medium text-white hover:bg-[#004395] disabled:cursor-not-allowed disabled:opacity-60"
                             >
-                                Create Group
+                                {saving ? "Creating..." : "Create Group"}
                             </button>
                         </div>
                     </form>

@@ -40,6 +40,7 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
         pending_transactions: 0,
         pending_reversals: 0,
         reconciliation_unmatched: 0,
+        approved_dividends: 0,
         unread_notifications: 0,
     });
     const navigate = useNavigate();
@@ -62,6 +63,7 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
                     pending_transactions: Number(data.sidebar_counts.pending_transactions || 0),
                     pending_reversals: Number(data.sidebar_counts.pending_reversals || 0),
                     reconciliation_unmatched: Number(data.sidebar_counts.reconciliation_unmatched || 0),
+                    approved_dividends: Number(data.sidebar_counts.approved_dividends || 0),
                     unread_notifications: Number(data.sidebar_counts.unread_notifications || 0),
                 });
             }
@@ -126,6 +128,9 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
             return counts.unread_notifications > 0
                 ? { value: counts.unread_notifications, tone: "blue" }
                 : null;
+        }
+        if (item.path === "/finance/dividends") {
+            return counts.approved_dividends > 0 ? { dot: true, tone: "red" } : null;
         }
         return null;
     };

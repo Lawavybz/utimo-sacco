@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.routers.auth import get_current_user
 from app.db.session import get_db
+from app.core.notifications import notify_role
 
 router = APIRouter(prefix="/api/officer", tags=["Officer Risk Assessment"])
 
@@ -351,6 +352,19 @@ def refresh_risk_assessment(
                 "snap": json.dumps(features),
             },
         )
+
+        notify_role(
+            db,
+            "ADMINISTRATOR",
+            event_code="ML_SERVICE_UNAVAILABLE",
+            title=f"ML Risk Service Unavailable ({app_row['application_number']})",
+            message=f"Scoring failed for {app_row['application_number']}: {type(exc).__name__}. No risk score was assigned.",
+            target_path="/admin/settings",
+            entity_type="LOAN_APPLICATION",
+            entity_id=app_id,
+            notification_type="WARNING",
+        )
+
         db.commit()
         raise HTTPException(
             status_code=503,

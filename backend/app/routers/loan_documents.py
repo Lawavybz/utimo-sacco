@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.routers.auth import get_current_user, get_user_roles
 from models import User
+from app.core.notifications import notify_role
 
 router = APIRouter(prefix="/api/loans", tags=["Loan Documents"])
 
@@ -175,6 +176,21 @@ async def upload_loan_document(
             "uploader_id": current_user.user_id,
         },
     )
+
+    app_info = _check_application_access(db, loan_application_id, current_user)
+    if current_user.user_type == "MEMBER":
+        notify_role(
+            db,
+            "CREDIT_OFFICER",
+            event_code="LOAN_DOCUMENT_UPLOADED",
+            title=f"Document Uploaded ({app_info['application_number']})",
+            message=f"Member uploaded {original_filename[:120]} ({doc_type.replace('_', ' ').title()}) for review.",
+            target_path=f"/officer/applications/{app_info['application_number']}",
+            entity_type="LOAN_APPLICATION",
+            entity_id=loan_application_id,
+            notification_type="INFO",
+        )
+
     db.commit()
 
     return {
@@ -301,19 +317,27 @@ def review_loan_document(
             detail="verification_status must be VERIFIED or REJECTED.",
         )
 
-    existing = db.execute(
-        text(
-            """
-            SELECT loan_application_document_id
-            FROM loan_application_documents
-            WHERE loan_application_document_id = :doc_id
-            LIMIT 1
-            """
-        ),
-        {"doc_id": document_id},
-    ).fetchone()
+    doc_row = (
+        db.execute(
+            text(
+                """
+                SELECT d.loan_application_document_id, d.original_filename,
+                       la.loan_application_id, la.application_number,
+                       u.user_id AS member_user_id
+                FROM loan_application_documents d
+                JOIN loan_applications la ON la.loan_application_id = d.loan_application_id
+                LEFT JOIN users u ON u.member_id = la.member_id AND u.user_type = 'MEMBER'
+                WHERE d.loan_application_document_id = :doc_id
+                LIMIT 1
+                """
+            ),
+            {"doc_id": document_id},
+        )
+        .mappings()
+        .first()
+    )
 
-    if not existing:
+    if not doc_row:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Document not found.",
@@ -337,6 +361,32 @@ def review_loan_document(
             "doc_id": document_id,
         },
     )
+
+    if doc_row["member_user_id"]:
+        db.execute(
+            text(
+                """
+                INSERT INTO notifications
+                    (user_id, event_code, notification_type, title, message, target_path, entity_type, entity_id)
+                VALUES
+                    (:uid, :ecode, :ntype, :title, :msg, '/member/loans/applications', 'LOAN_APPLICATION', :eid)
+                """
+            ),
+            {
+                "uid": int(doc_row["member_user_id"]),
+                "ecode": f"DOCUMENT_{new_status}",
+                "ntype": "SUCCESS" if new_status == "VERIFIED" else "WARNING",
+                "title": f"Document {new_status.title()} ({doc_row['application_number']})",
+                "msg": f"{doc_row['original_filename']} was marked {new_status}."
+                + (
+                    f" Note: {payload.review_note.strip()}"
+                    if payload.review_note
+                    else ""
+                ),
+                "eid": int(doc_row["loan_application_id"]),
+            },
+        )
+
     db.commit()
 
     return {

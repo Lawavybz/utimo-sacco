@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.routers.auth import get_current_user, get_user_roles
 from models import User
+from app.core.notifications import notify_role
 
 router = APIRouter(prefix="/api/officer", tags=["Credit Officer"])
 
@@ -980,6 +981,34 @@ def submit_appraisal(
             "uid": current_user.user_id,
         },
     )
+
+    if payload.submit_to_committee:
+        notify_role(
+            db,
+            "ADMINISTRATOR",
+            event_code="APPRAISAL_SUBMITTED_TO_COMMITTEE",
+            title=f"Appraisal Sent to Committee ({app_row['application_number']})",
+            message=f"{current_user.display_name} submitted appraisal v{next_version} ({rec.replace('_', ' ').title()}) for {app_row['application_number']}.",
+            target_path="/admin/loans/committee",
+            entity_type="LOAN_APPLICATION",
+            entity_id=app_id,
+            notification_type="PENDING",
+            exclude_user_id=current_user.user_id,
+        )
+
+    notify_role(
+        db,
+        "CREDIT_COMMITTEE",
+        event_code="APPRAISAL_SUBMITTED_TO_COMMITTEE",
+        title=f"Case Ready for Decision ({app_row['application_number']})",
+        message=f"{current_user.display_name} submitted appraisal v{next_version} ({rec.replace('_', ' ').title()}) for {app_row['application_number']}.",
+        target_path=f"/committee/cases/{app_row['application_number']}",
+        entity_type="LOAN_APPLICATION",
+        entity_id=app_id,
+        notification_type="PENDING",
+        exclude_user_id=current_user.user_id,
+    )
+
     db.commit()
 
     return {

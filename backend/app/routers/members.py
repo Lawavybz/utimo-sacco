@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.routers.auth import get_current_user, get_user_roles
 from models import User
+from app.core.notifications import notify_role
 
 router = APIRouter(prefix="/api/members", tags=["Members"])
 

@@ -1,59 +1,62 @@
-import { useState } from "react";
-import { Award, Plus, Search, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { AlertCircle, Award, Landmark, RefreshCw, Search } from "lucide-react";
 import StaffLayout from "../../../components/StaffLayout";
+import { apiRequest } from "../../../api/client";
 
-const PAR_VALUE = 1000;
+const formatKsh = (v) =>
+    `KSh ${Number(v || 0).toLocaleString("en-KE", { maximumFractionDigits: 0 })}`;
 
-const INITIAL_SHARES = [
-    { memberNo: "UTM-01089", name: "David Ochieng Otieno", units: 150, updated: "10 Dec 2026" },
-    { memberNo: "UTM-01042", name: "Grace Wanjiku Mwangi", units: 120, updated: "15 Dec 2026" },
-    { memberNo: "UTM-00976", name: "Peter Kamau Njoroge", units: 95, updated: "04 Dec 2026" },
-    { memberNo: "UTM-01154", name: "Amina Hassan Mohamed", units: 65, updated: "24 Dec 2026" },
-    { memberNo: "UTM-00834", name: "Johnstone Mutua Musyoka", units: 50, updated: "12 Aug 2025" },
-    { memberNo: "UTM-01208", name: "Faith Chebet Korir", units: 15, updated: "05 Jun 2026" },
-];
-
-const formatKsh = (v) => `KSh ${v.toLocaleString("en-KE")}`;
+const formatDate = (iso) => {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("en-KE", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+    });
+};
 
 export default function ShareCapitalPage() {
-    const [rows, setRows] = useState(INITIAL_SHARES);
+    const [rows, setRows] = useState([]);
+    const [parValue, setParValue] = useState(1000);
+    const [minEligibleShares, setMinEligibleShares] = useState(10);
+    const [kpis, setKpis] = useState({
+        total_share_capital: 0,
+        total_units: 0,
+        eligible_shareholders: 0,
+    });
     const [search, setSearch] = useState("");
-    const [modalOpen, setModalOpen] = useState(false);
-    const [form, setForm] = useState({ memberNo: "", name: "", units: "" });
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
-    const filtered = rows.filter(
-        (r) =>
-            r.name.toLowerCase().includes(search.trim().toLowerCase()) ||
-            r.memberNo.toLowerCase().includes(search.trim().toLowerCase())
-    );
-
-    const handleAdd = (e) => {
-        e.preventDefault();
-        const addedUnits = Number(form.units);
-        setRows((prev) => {
-            const exists = prev.find(
-                (r) => r.memberNo.toLowerCase() === form.memberNo.trim().toLowerCase()
+    const loadShares = useCallback(async () => {
+        setLoading(true);
+        setError("");
+        try {
+            const params = new URLSearchParams();
+            if (search.trim()) params.set("search", search.trim());
+            const qs = params.toString();
+            const res = await apiRequest(
+                `/api/admin/savings/share-capital${qs ? `?${qs}` : ""}`
             );
-            if (exists) {
-                return prev.map((r) =>
-                    r.memberNo.toLowerCase() === form.memberNo.trim().toLowerCase()
-                        ? { ...r, units: r.units + addedUnits, updated: "25 Dec 2026" }
-                        : r
-                );
-            }
-            return [
-                {
-                    memberNo: form.memberNo.toUpperCase(),
-                    name: form.name,
-                    units: addedUnits,
-                    updated: "25 Dec 2026",
-                },
-                ...prev,
-            ];
-        });
-        setForm({ memberNo: "", name: "", units: "" });
-        setModalOpen(false);
-    };
+            setRows(res?.items || []);
+            if (res?.par_value) setParValue(res.par_value);
+            if (res?.min_eligible_shares) setMinEligibleShares(res.min_eligible_shares);
+            if (res?.kpis) setKpis(res.kpis);
+        } catch (err) {
+            setError(err?.message || "Failed to load share capital register.");
+        } finally {
+            setLoading(false);
+        }
+    }, [search]);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            loadShares();
+        }, 180);
+        return () => clearTimeout(timer);
+    }, [loadShares]);
 
     return (
         <StaffLayout
@@ -64,25 +67,56 @@ export default function ShareCapitalPage() {
                 { label: "Savings & Shares", path: "/admin/savings/accounts" },
                 { label: "Share Capital" },
             ]}
-            subtitle="Manage member share units, par value, and non-withdrawable equity capital"
+            subtitle="Read-only register of member share units, par value, and non-withdrawable equity capital"
             headerActions={
                 <button
                     type="button"
-                    onClick={() => setModalOpen(true)}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#1D5BB8] px-3.5 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#004395] sm:text-sm"
+                    onClick={loadShares}
+                    disabled={loading}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-medium text-[#0F294A] hover:bg-[#F8FAFC] disabled:opacity-50 sm:text-sm dark:border-white/15 dark:bg-[#183152] dark:text-white"
                 >
-                    <Plus className="h-4 w-4" />
-                    Issue Shares
+                    <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                    Refresh
                 </button>
             }
             onSearch={setSearch}
         >
             <div className="space-y-5">
+                {error && (
+                    <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-[#FEE2E2] px-4 py-3 text-xs font-medium text-[#93000B] sm:text-sm dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        <span>{error}</span>
+                    </div>
+                )}
+
+                <div className="flex items-start gap-3 rounded-xl border border-[#BFDBFE] bg-[#EFF4FF] px-4 py-3 text-xs text-[#0F294A] sm:text-[13px] dark:border-[#1D5BB8]/40 dark:bg-[#183152]/70 dark:text-[#EBF1FF]">
+                    <Landmark className="mt-0.5 h-4 w-4 shrink-0 text-[#1D5BB8] dark:text-[#60A5FA]" />
+                    <p>
+                        New share purchases are posted by the{" "}
+                        <span className="font-semibold">Finance &amp; Accounts Desk</span> so
+                        every unit issued stays reconciled with the general ledger.
+                    </p>
+                </div>
+
                 <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     {[
-                        { label: "Total Share Capital", value: "KSh 28,500,000", meta: "28,500 issued share units" },
-                        { label: "Share Par Value", value: "KSh 1,000", meta: "Minimum 10 shares per member" },
-                        { label: "Eligible Shareholders", value: "1,248", meta: "Fully paid minimum share capital" },
+                        {
+                            label: "Total Share Capital",
+                            value: loading ? "—" : formatKsh(kpis.total_share_capital),
+                            meta: `${kpis.total_units.toLocaleString("en-KE")} issued share units`,
+                        },
+                        {
+                            label: "Share Par Value",
+                            value: formatKsh(parValue),
+                            meta: `Minimum ${minEligibleShares} shares per member`,
+                        },
+                        {
+                            label: "Eligible Shareholders",
+                            value: loading
+                                ? "—"
+                                : kpis.eligible_shareholders.toLocaleString("en-KE"),
+                            meta: "Fully paid minimum share capital",
+                        },
                     ].map((kpi) => (
                         <div
                             key={kpi.label}
@@ -125,111 +159,55 @@ export default function ShareCapitalPage() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E3A5F]">
-                                {filtered.map((r) => (
-                                    <tr
-                                        key={r.memberNo}
-                                        className="transition-colors hover:bg-[#F8FAFC] dark:hover:bg-[#183152]/40"
-                                    >
-                                        <td className="tabular-nums px-5 py-4 font-semibold text-[#0F294A] dark:text-white">
-                                            {r.memberNo}
-                                        </td>
-                                        <td className="px-5 py-4 font-medium text-[#0F294A] dark:text-white">
-                                            {r.name}
-                                        </td>
-                                        <td className="tabular-nums px-5 py-4 text-right font-semibold text-[#1D5BB8] dark:text-[#60A5FA]">
-                                            {r.units}
-                                        </td>
-                                        <td className="tabular-nums px-5 py-4 text-right font-semibold text-[#0F294A] dark:text-white">
-                                            {formatKsh(r.units * PAR_VALUE)}
-                                        </td>
-                                        <td className="tabular-nums px-5 py-4 text-right text-[#475569] dark:text-[#95ACD4]">
-                                            {r.updated}
+                                {loading ? (
+                                    <tr>
+                                        <td
+                                            colSpan={5}
+                                            className="px-5 py-10 text-center text-xs text-[#64748B] dark:text-[#95ACD4]"
+                                        >
+                                            Loading share capital register...
                                         </td>
                                     </tr>
-                                ))}
+                                ) : rows.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={5}
+                                            className="px-5 py-10 text-center text-xs text-[#64748B] dark:text-[#95ACD4]"
+                                        >
+                                            No share capital accounts found.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    rows.map((r) => (
+                                        <tr
+                                            key={r.account_number}
+                                            className="transition-colors hover:bg-[#F8FAFC] dark:hover:bg-[#183152]/40"
+                                        >
+                                            <td className="tabular-nums px-5 py-4 font-semibold text-[#0F294A] dark:text-white">
+                                                {r.member_number}
+                                            </td>
+                                            <td className="px-5 py-4 font-medium text-[#0F294A] dark:text-white">
+                                                {r.member_name}
+                                            </td>
+                                            <td className="tabular-nums px-5 py-4 text-right font-semibold text-[#1D5BB8] dark:text-[#60A5FA]">
+                                                {Number(r.units).toLocaleString("en-KE", {
+                                                    maximumFractionDigits: 2,
+                                                })}
+                                            </td>
+                                            <td className="tabular-nums px-5 py-4 text-right font-semibold text-[#0F294A] dark:text-white">
+                                                {formatKsh(r.total_value)}
+                                            </td>
+                                            <td className="tabular-nums px-5 py-4 text-right text-[#475569] dark:text-[#95ACD4]">
+                                                {formatDate(r.last_updated)}
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
                             </tbody>
                         </table>
                     </div>
                 </section>
             </div>
-
-            {modalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]">
-                    <form
-                        onSubmit={handleAdd}
-                        className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xl dark:border-[#1E3A5F] dark:bg-[#0F294A]"
-                    >
-                        <div className="mb-4 flex items-center justify-between">
-                            <h3 className="text-base font-semibold text-[#0F294A] dark:text-white">
-                                Issue Additional Shares
-                            </h3>
-                            <button
-                                type="button"
-                                onClick={() => setModalOpen(false)}
-                                className="rounded-lg p-1 text-[#475569] hover:bg-[#F1F5F9] dark:text-[#95ACD4] dark:hover:bg-[#183152]"
-                            >
-                                <X className="h-5 w-5" />
-                            </button>
-                        </div>
-
-                        <div className="space-y-3.5">
-                            <label className="block">
-                                <span className="mb-1 block text-xs font-semibold text-[#0F294A] dark:text-[#EBF1FF]">
-                                    Member No. *
-                                </span>
-                                <input
-                                    required
-                                    value={form.memberNo}
-                                    onChange={(e) => setForm((p) => ({ ...p, memberNo: e.target.value }))}
-                                    placeholder="e.g., UTM-01042"
-                                    className="tabular-nums h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
-                                />
-                            </label>
-                            <label className="block">
-                                <span className="mb-1 block text-xs font-semibold text-[#0F294A] dark:text-[#EBF1FF]">
-                                    Member Name (if new)
-                                </span>
-                                <input
-                                    value={form.name}
-                                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                                    placeholder="e.g., Grace Wanjiku Mwangi"
-                                    className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
-                                />
-                            </label>
-                            <label className="block">
-                                <span className="mb-1 block text-xs font-semibold text-[#0F294A] dark:text-[#EBF1FF]">
-                                    Share Units (KSh 1,000 each) *
-                                </span>
-                                <input
-                                    required
-                                    type="number"
-                                    min="1"
-                                    value={form.units}
-                                    onChange={(e) => setForm((p) => ({ ...p, units: e.target.value }))}
-                                    placeholder="e.g., 10"
-                                    className="tabular-nums h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
-                                />
-                            </label>
-                        </div>
-
-                        <div className="mt-6 flex justify-end gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setModalOpen(false)}
-                                className="rounded-lg border border-[#CBD5E1] px-4 py-2 text-xs font-medium text-[#0F294A] dark:border-white/15 dark:text-white"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="submit"
-                                className="rounded-lg bg-[#1D5BB8] px-4 py-2 text-xs font-medium text-white hover:bg-[#004395]"
-                            >
-                                Confirm Issue
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            )}
         </StaffLayout>
     );
 }

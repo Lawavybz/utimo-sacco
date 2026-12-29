@@ -12,6 +12,7 @@ import {
     BarChart3,
     Bell,
     UserCircle,
+    Percent,
 } from "lucide-react";
 
 export const FINANCE_INFO = {
@@ -94,6 +95,11 @@ export const financeNavGroups = [
                 icon: CheckSquare,
                 badge: 2,
                 badgeTone: "red",
+            },
+            {
+                label: "Dividends",
+                path: "/finance/dividends",
+                icon: Percent,
             },
         ],
     },

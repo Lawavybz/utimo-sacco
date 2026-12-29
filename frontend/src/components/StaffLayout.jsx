@@ -1,9 +1,20 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Sidebar from "./Sidebar";
 import Navbar from "./Navbar";
 import PageHeader from "./PageHeader";
 import Footer from "./Footer";
-import { getDisplayUser } from "../api/client";
+import { apiRequest, getDisplayUser } from "../api/client";
+
+const EMPTY_COUNTS = {
+    pending_membership_apps: 0,
+    active_members: 0,
+    loan_applications_queue: 0,
+    active_loans: 0,
+    overdue_loans: 0,
+    pending_reversals: 0,
+    pending_withdrawals: 0,
+    unread_notifications: 0,
+};
 
 export default function StaffLayout({
     title = "Dashboard",
@@ -24,11 +35,37 @@ export default function StaffLayout({
         typeof window !== "undefined" ? window.innerWidth >= 1024 : true
     );
 
+    const [sidebarCounts, setSidebarCounts] = useState(EMPTY_COUNTS);
+
     // Dark mode persisted in localStorage
     const [isDark, setIsDark] = useState(() => {
         if (typeof window === "undefined") return false;
         return localStorage.getItem("utimo-theme") === "dark";
     });
+
+    const loadCounts = useCallback(async () => {
+        try {
+            const data = await apiRequest("/api/admin/dashboard");
+            if (data?.sidebar_counts) {
+                setSidebarCounts({ ...EMPTY_COUNTS, ...data.sidebar_counts });
+            }
+        } catch {
+            // Keep existing counts if background refresh fails
+        }
+    }, []);
+
+    useEffect(() => {
+        loadCounts();
+        const handler = (event) => {
+            if (event?.detail) {
+                setSidebarCounts((prev) => ({ ...prev, ...event.detail }));
+            } else {
+                loadCounts();
+            }
+        };
+        window.addEventListener("utimo:admin-counts-updated", handler);
+        return () => window.removeEventListener("utimo:admin-counts-updated", handler);
+    }, [loadCounts]);
 
     useEffect(() => {
         document.title = `${title} — Utimo SACCO Admin Portal`;
@@ -51,6 +88,7 @@ export default function StaffLayout({
                 isOpen={sidebarOpen}
                 onClose={() => setSidebarOpen(false)}
                 user={activeUser}
+                sidebarCounts={sidebarCounts}
             />
 
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -61,6 +99,7 @@ export default function StaffLayout({
                     isDark={isDark}
                     onToggleTheme={() => setIsDark((prev) => !prev)}
                     user={activeUser}
+                    notificationCount={sidebarCounts.unread_notifications}
                     onSearch={onSearch}
                 />
 
