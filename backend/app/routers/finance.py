@@ -117,6 +117,7 @@ class ReconciliationPeriodCreateRequest(BaseModel):
     statement_closing_balance: float = Field(0.0)
     notes: Optional[str] = Field(None, max_length=4000)
 
+
 # ---------- Helpers ----------
 def _require_finance(current_user: User, db: Session, write: bool = False) -> set[str]:
     roles = set(get_user_roles(db, current_user.user_id))
@@ -548,6 +549,19 @@ def _sidebar_counts(db: Session, user_id: int) -> dict:
         ).scalar()
         or 0
     )
+    pending_reversals = (
+        db.execute(
+            text(
+                """
+                SELECT COUNT(*) FROM financial_transactions
+                WHERE status = 'PENDING'
+                  AND (transaction_type IN ('REVERSAL', 'ADJUSTMENT')
+                       OR reversal_of_transaction_id IS NOT NULL)
+                """
+            )
+        ).scalar()
+        or 0
+    )
     unmatched = (
         db.execute(
             text(
@@ -567,6 +581,7 @@ def _sidebar_counts(db: Session, user_id: int) -> dict:
     )
     return {
         "pending_transactions": int(pending_txns),
+        "pending_reversals": int(pending_reversals),
         "reconciliation_unmatched": int(unmatched),
         "unread_notifications": int(unread_notif),
     }

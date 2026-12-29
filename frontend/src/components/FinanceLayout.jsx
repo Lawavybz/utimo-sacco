@@ -7,7 +7,16 @@ import { financeNavGroups } from "../config/financeNav";
 import { apiRequest, getDisplayUser, logoutSession } from "../api/client";
 import { useToast } from "../context/ToastContext";
 
-function Badge({ value, tone = "blue" }) {
+function Badge({ value, tone = "blue", dot = false }) {
+    if (dot) {
+        return (
+            <span
+                aria-label="Pending reversal requests"
+                className="ml-auto h-2.5 w-2.5 shrink-0 rounded-full bg-[#BF0715] ring-2 ring-white/20"
+            />
+        );
+    }
+
     const styles = {
         red: "bg-[#BF0715] text-white",
         amber: "bg-[#F59E0B] text-[#0F294A]",
@@ -24,10 +33,12 @@ function Badge({ value, tone = "blue" }) {
 }
 
 export default function FinanceLayout({ title = "Finance Dashboard", user, children }) {
-    const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [sidebarOpen, setSidebarOpen] = useState(false); // Mobile drawer
+    const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true); // Desktop collapse
     const [loggingOut, setLoggingOut] = useState(false);
     const [counts, setCounts] = useState({
         pending_transactions: 0,
+        pending_reversals: 0,
         reconciliation_unmatched: 0,
         unread_notifications: 0,
     });
@@ -49,6 +60,7 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
             if (data?.sidebar_counts) {
                 setCounts({
                     pending_transactions: Number(data.sidebar_counts.pending_transactions || 0),
+                    pending_reversals: Number(data.sidebar_counts.pending_reversals || 0),
                     reconciliation_unmatched: Number(data.sidebar_counts.reconciliation_unmatched || 0),
                     unread_notifications: Number(data.sidebar_counts.unread_notifications || 0),
                 });
@@ -80,6 +92,14 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
         return () => window.removeEventListener("utimo:finance-counts-updated", handler);
     }, [loadCounts]);
 
+    const handleToggleSidebar = () => {
+        if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+            setDesktopSidebarOpen((prev) => !prev);
+        } else {
+            setSidebarOpen((prev) => !prev);
+        }
+    };
+
     const handleLogout = async () => {
         if (loggingOut) return;
         setLoggingOut(true);
@@ -93,6 +113,9 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
             return counts.pending_transactions > 0
                 ? { value: counts.pending_transactions, tone: "amber" }
                 : null;
+        }
+        if (item.path === "/finance/transactions/reversals") {
+            return counts.pending_reversals > 0 ? { dot: true, tone: "red" } : null;
         }
         if (item.path === "/finance/reconciliation") {
             return counts.reconciliation_unmatched > 0
@@ -158,7 +181,13 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
                                         >
                                             <Icon className="h-4 w-4 shrink-0" />
                                             <span className="truncate">{item.label}</span>
-                                            {badge && <Badge value={badge.value} tone={badge.tone} />}
+                                            {badge && (
+                                                <Badge
+                                                    value={badge.value}
+                                                    tone={badge.tone}
+                                                    dot={badge.dot}
+                                                />
+                                            )}
                                         </NavLink>
                                     </li>
                                 );
@@ -199,9 +228,12 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
 
     return (
         <div className="flex h-screen overflow-hidden bg-[#F4F6F9] dark:bg-slate-950">
-            {/* Desktop Sidebar */}
-            <aside className="hidden w-64 shrink-0 lg:block">
-                {renderNavContent(undefined)}
+            {/* Desktop Sidebar (collapsible via hamburger) */}
+            <aside
+                className={`hidden shrink-0 overflow-hidden transition-all duration-200 ease-in-out lg:block ${desktopSidebarOpen ? "w-64" : "w-0"
+                    }`}
+            >
+                <div className="h-full w-64">{renderNavContent(undefined)}</div>
             </aside>
 
             {/* Mobile Drawer */}
@@ -227,7 +259,7 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
                     profilePath="/finance/profile"
                     notificationsPath="/finance/notifications"
                     notificationCount={counts.unread_notifications}
-                    onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+                    onToggleSidebar={handleToggleSidebar}
                 />
 
                 <main className="flex-1 overflow-y-auto">
