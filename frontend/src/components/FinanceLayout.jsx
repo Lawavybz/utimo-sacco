@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { Landmark, LogOut, X } from "lucide-react";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import { financeNavGroups } from "../config/financeNav";
-import { getDisplayUser, logoutSession } from "../api/client";
+import { apiRequest, getDisplayUser, logoutSession } from "../api/client";
 import { useToast } from "../context/ToastContext";
 
 function Badge({ value, tone = "blue" }) {
@@ -26,6 +26,11 @@ function Badge({ value, tone = "blue" }) {
 export default function FinanceLayout({ title = "Finance Dashboard", user, children }) {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [loggingOut, setLoggingOut] = useState(false);
+    const [counts, setCounts] = useState({
+        pending_transactions: 0,
+        reconciliation_unmatched: 0,
+        unread_notifications: 0,
+    });
     const navigate = useNavigate();
     const toast = useToast();
 
@@ -37,6 +42,21 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
         if (typeof window === "undefined") return false;
         return localStorage.getItem("utimo-theme") === "dark";
     });
+
+    const loadCounts = useCallback(async () => {
+        try {
+            const data = await apiRequest("/api/finance/dashboard");
+            if (data?.sidebar_counts) {
+                setCounts({
+                    pending_transactions: Number(data.sidebar_counts.pending_transactions || 0),
+                    reconciliation_unmatched: Number(data.sidebar_counts.reconciliation_unmatched || 0),
+                    unread_notifications: Number(data.sidebar_counts.unread_notifications || 0),
+                });
+            }
+        } catch {
+            // Leave counts at current values if request fails silently
+        }
+    }, []);
 
     useEffect(() => {
         document.title = `${title} — Utimo SACCO Finance Portal`;
@@ -53,12 +73,38 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
         }
     }, [isDark]);
 
+    useEffect(() => {
+        loadCounts();
+        const handler = () => loadCounts();
+        window.addEventListener("utimo:finance-counts-updated", handler);
+        return () => window.removeEventListener("utimo:finance-counts-updated", handler);
+    }, [loadCounts]);
+
     const handleLogout = async () => {
         if (loggingOut) return;
         setLoggingOut(true);
         const redirectTo = await logoutSession();
         toast.info("Signed Out", "Your session has been ended safely.");
         navigate(redirectTo || "/staff-login", { replace: true });
+    };
+
+    const resolveBadge = (item) => {
+        if (item.path === "/finance/transactions/history") {
+            return counts.pending_transactions > 0
+                ? { value: counts.pending_transactions, tone: "amber" }
+                : null;
+        }
+        if (item.path === "/finance/reconciliation") {
+            return counts.reconciliation_unmatched > 0
+                ? { value: counts.reconciliation_unmatched, tone: "red" }
+                : null;
+        }
+        if (item.path === "/finance/notifications") {
+            return counts.unread_notifications > 0
+                ? { value: counts.unread_notifications, tone: "blue" }
+                : null;
+        }
+        return null;
     };
 
     const renderNavContent = (onItemClick) => (
@@ -96,6 +142,7 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
                         <ul className="space-y-1">
                             {group.items.map((item) => {
                                 const Icon = item.icon;
+                                const badge = resolveBadge(item);
                                 return (
                                     <li key={item.path}>
                                         <NavLink
@@ -111,9 +158,7 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
                                         >
                                             <Icon className="h-4 w-4 shrink-0" />
                                             <span className="truncate">{item.label}</span>
-                                            {item.badge !== undefined && (
-                                                <Badge value={item.badge} tone={item.badgeTone} />
-                                            )}
+                                            {badge && <Badge value={badge.value} tone={badge.tone} />}
                                         </NavLink>
                                     </li>
                                 );
@@ -181,6 +226,7 @@ export default function FinanceLayout({ title = "Finance Dashboard", user, child
                     onToggleTheme={() => setIsDark((prev) => !prev)}
                     profilePath="/finance/profile"
                     notificationsPath="/finance/notifications"
+                    notificationCount={counts.unread_notifications}
                     onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
                 />
 
