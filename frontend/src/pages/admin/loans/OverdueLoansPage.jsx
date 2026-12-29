@@ -1,20 +1,10 @@
-import { useState } from "react";
-import { AlertTriangle, BellRing, CheckCircle2, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, BellRing, CheckCircle2, Loader2, Search } from "lucide-react";
 import StaffLayout from "../../../components/StaffLayout";
+import { apiRequest } from "../../../api/client";
+import { useToast } from "../../../context/ToastContext";
 
-const OVERDUE_LOANS = [
-    { loanNo: "LN-2025-0312", member: "Peter Kamau Njoroge", phone: "+254 718 452 330", arrears: 49000, dpd: 18, officer: "Beatrice Njeri" },
-    { loanNo: "LN-2025-0298", member: "Johnstone Mutua Musyoka", phone: "+254 720 315 668", arrears: 124500, dpd: 46, officer: "Samuel Kiprop" },
-    { loanNo: "LN-2025-0274", member: "Kevin Otieno Ouma", phone: "+254 711 204 881", arrears: 82000, dpd: 34, officer: "Samuel Kiprop" },
-    { loanNo: "LN-2025-0309", member: "Esther Wanjiru Maina", phone: "+254 722 908 113", arrears: 31200, dpd: 12, officer: "Esther Muthoni" },
-    { loanNo: "LN-2025-0261", member: "Daniel Kiprono Bett", phone: "+254 701 445 772", arrears: 215000, dpd: 68, officer: "Samuel Kiprop" },
-    { loanNo: "LN-2025-0319", member: "Halima Juma Salim", phone: "+254 733 612 409", arrears: 28400, dpd: 9, officer: "Esther Muthoni" },
-    { loanNo: "LN-2025-0285", member: "Patrick Mwenda Mutegi", phone: "+254 790 112 553", arrears: 64800, dpd: 29, officer: "Beatrice Njeri" },
-    { loanNo: "LN-2025-0250", member: "Rose Chelimo Kurgat", phone: "+254 725 339 814", arrears: 158000, dpd: 54, officer: "Samuel Kiprop" },
-    { loanNo: "LN-2025-0322", member: "Stephen Gitau Mwangi", phone: "+254 716 778 220", arrears: 19600, dpd: 7, officer: "Esther Muthoni" },
-];
-
-const formatKsh = (v) => `KSh ${v.toLocaleString("en-KE")}`;
+const formatKsh = (v) => `KSh ${Number(v || 0).toLocaleString("en-KE")}`;
 
 const dpdBadge = (days) => {
     if (days >= 45)
@@ -25,20 +15,67 @@ const dpdBadge = (days) => {
 };
 
 export default function OverdueLoansPage() {
+    const toast = useToast();
+    const [rows, setRows] = useState([]);
+    const [summary, setSummary] = useState({ count: 0, total_arrears: 0 });
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
     const [search, setSearch] = useState("");
+    const [sendingId, setSendingId] = useState(null);
     const [reminded, setReminded] = useState({});
 
-    const filtered = OVERDUE_LOANS.filter((row) => {
-        const q = search.trim().toLowerCase();
-        return (
-            !q ||
-            row.loanNo.toLowerCase().includes(q) ||
-            row.member.toLowerCase().includes(q)
-        );
-    });
+    useEffect(() => {
+        let active = true;
+        const load = async () => {
+            setLoading(true);
+            setError("");
+            try {
+                const data = await apiRequest("/api/admin/loans/overdue");
+                if (active) {
+                    setRows(data.items || []);
+                    setSummary(data.summary || { count: 0, total_arrears: 0 });
+                }
+            } catch (err) {
+                if (active) setError(err.message || "Failed to load overdue loans.");
+            } finally {
+                if (active) setLoading(false);
+            }
+        };
+        load();
+        return () => {
+            active = false;
+        };
+    }, []);
 
-    const sendReminder = (loanNo) => {
-        setReminded((prev) => ({ ...prev, [loanNo]: true }));
+    const filtered = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        if (!q) return rows;
+        return rows.filter(
+            (row) =>
+                row.loan_number.toLowerCase().includes(q) ||
+                row.member_name.toLowerCase().includes(q) ||
+                row.member_number.toLowerCase().includes(q)
+        );
+    }, [rows, search]);
+
+    const sendReminder = async (row) => {
+        if (sendingId) return;
+        setSendingId(row.loan_id);
+        try {
+            await apiRequest(`/api/admin/loans/${row.loan_id}/remind`, {
+                method: "POST",
+                body: JSON.stringify({}),
+            });
+            setReminded((prev) => ({ ...prev, [row.loan_id]: true }));
+            toast.success(
+                "Reminder Sent",
+                `Notification dispatched for ${row.loan_number}.`
+            );
+        } catch (err) {
+            toast.error("Failed", err.message || "Could not send reminder.");
+        } finally {
+            setSendingId(null);
+        }
     };
 
     return (
@@ -50,10 +87,18 @@ export default function OverdueLoansPage() {
                 { label: "Loans", path: "/admin/loans/applications" },
                 { label: "Overdue Loans" },
             ]}
-            subtitle="9 accounts past due totaling KSh 4,185,600 (4.25% PAR)"
+            subtitle={`${summary.count} accounts past due totaling ${formatKsh(
+                summary.total_arrears
+            )}`}
             onSearch={setSearch}
         >
             <div className="space-y-5">
+                {error && (
+                    <div className="rounded-xl border border-rose-200 bg-[#FEE2E2] px-4 py-3 text-xs font-medium text-[#93000B] dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+                        {error}
+                    </div>
+                )}
+
                 <div className="relative max-w-sm">
                     <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
                     <input
@@ -79,59 +124,80 @@ export default function OverdueLoansPage() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E3A5F]">
-                                {filtered.map((row) => {
-                                    const isSent = !!reminded[row.loanNo];
-                                    return (
-                                        <tr
-                                            key={row.loanNo}
-                                            className="transition-colors hover:bg-[#F8FAFC] dark:hover:bg-[#183152]/40"
-                                        >
-                                            <td className="tabular-nums whitespace-nowrap px-5 py-4 font-semibold text-[#BF0715] dark:text-rose-400">
-                                                {row.loanNo}
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <p className="font-semibold text-[#0F294A] dark:text-white">
-                                                    {row.member}
-                                                </p>
-                                                <p className="tabular-nums text-xs text-[#475569] dark:text-[#95ACD4]">
-                                                    {row.phone}
-                                                </p>
-                                            </td>
-                                            <td className="tabular-nums whitespace-nowrap px-5 py-4 text-right font-semibold text-[#BF0715] dark:text-rose-400">
-                                                {formatKsh(row.arrears)}
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <span
-                                                    className={`tabular-nums inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${dpdBadge(
-                                                        row.dpd
-                                                    )}`}
-                                                >
-                                                    {row.dpd} days
-                                                </span>
-                                            </td>
-                                            <td className="px-5 py-4 text-[#475569] dark:text-[#C8D6EE]">
-                                                {row.officer}
-                                            </td>
-                                            <td className="whitespace-nowrap px-5 py-4 text-right">
-                                                {isSent ? (
-                                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#006D30] dark:text-emerald-400">
-                                                        <CheckCircle2 className="h-3.5 w-3.5" />
-                                                        Reminder Sent
-                                                    </span>
-                                                ) : (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => sendReminder(row.loanNo)}
-                                                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#0F294A] hover:bg-[#EFF4FF] hover:text-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
+                                {loading ? (
+                                    <tr>
+                                        <td colSpan={6} className="px-5 py-12 text-center text-[#475569] dark:text-[#95ACD4]">
+                                            <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
+                                            Loading overdue loans...
+                                        </td>
+                                    </tr>
+                                ) : filtered.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={6} className="px-5 py-12 text-center text-[#475569] dark:text-[#95ACD4]">
+                                            No overdue loans right now.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filtered.map((row) => {
+                                        const isSent = !!reminded[row.loan_id];
+                                        const isSending = sendingId === row.loan_id;
+                                        return (
+                                            <tr
+                                                key={row.loan_id}
+                                                className="transition-colors hover:bg-[#F8FAFC] dark:hover:bg-[#183152]/40"
+                                            >
+                                                <td className="tabular-nums whitespace-nowrap px-5 py-4 font-semibold text-[#BF0715] dark:text-rose-400">
+                                                    {row.loan_number}
+                                                </td>
+                                                <td className="px-5 py-4">
+                                                    <p className="font-semibold text-[#0F294A] dark:text-white">
+                                                        {row.member_name}
+                                                    </p>
+                                                    <p className="tabular-nums text-xs text-[#475569] dark:text-[#95ACD4]">
+                                                        {row.phone_e164 || row.member_number}
+                                                    </p>
+                                                </td>
+                                                <td className="tabular-nums whitespace-nowrap px-5 py-4 text-right font-semibold text-[#BF0715] dark:text-rose-400">
+                                                    {formatKsh(row.arrears_amount)}
+                                                </td>
+                                                <td className="px-5 py-4">
+                                                    <span
+                                                        className={`tabular-nums inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${dpdBadge(
+                                                            row.days_past_due
+                                                        )}`}
                                                     >
-                                                        <BellRing className="h-3.5 w-3.5" />
-                                                        Send Reminder
-                                                    </button>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
+                                                        {row.days_past_due} days
+                                                    </span>
+                                                </td>
+                                                <td className="px-5 py-4 text-[#475569] dark:text-[#C8D6EE]">
+                                                    {row.officer_name}
+                                                </td>
+                                                <td className="whitespace-nowrap px-5 py-4 text-right">
+                                                    {isSent ? (
+                                                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#006D30] dark:text-emerald-400">
+                                                            <CheckCircle2 className="h-3.5 w-3.5" />
+                                                            Reminder Sent
+                                                        </span>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            disabled={isSending}
+                                                            onClick={() => sendReminder(row)}
+                                                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#0F294A] hover:bg-[#EFF4FF] hover:text-[#1D5BB8] disabled:opacity-60 dark:border-white/15 dark:bg-[#183152] dark:text-white"
+                                                        >
+                                                            {isSending ? (
+                                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                            ) : (
+                                                                <BellRing className="h-3.5 w-3.5" />
+                                                            )}
+                                                            Send Reminder
+                                                        </button>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
+                                )}
                             </tbody>
                         </table>
                     </div>

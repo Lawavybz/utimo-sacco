@@ -599,6 +599,7 @@ def _sidebar_counts(db: Session, user_id: int) -> dict:
         "pending_reversals": int(pending_reversals),
         "reconciliation_unmatched": int(unmatched),
         "unread_notifications": int(unread_notif),
+        "approved_dividends": int(approved_dividends),
     }
 
 
@@ -2851,7 +2852,7 @@ def submit_reconciliation(
         event_code="RECONCILIATION_SUBMITTED",
         title=f"Reconciliation Submitted (Period #{period_id})",
         message=f"{current_user.display_name} submitted reconciliation period #{period_id} for review.",
-        target_path="/admin/accounting",
+        target_path="/admin/accounting/reconciliation",
         entity_type="reconciliation_periods",
         entity_id=period_id,
         notification_type="INFO",

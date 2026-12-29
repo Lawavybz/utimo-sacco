@@ -1,85 +1,108 @@
-import { useState } from "react";
-import { CheckCircle2, Plus, Receipt, Search, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { CheckCircle2, Loader2, Plus, Receipt, Search, X } from "lucide-react";
 import StaffLayout from "../../../components/StaffLayout";
+import { apiRequest } from "../../../api/client";
+import { useToast } from "../../../context/ToastContext";
 
-const INITIAL_REPAYMENTS = [
-    {
-        ref: "REP-2026-8824",
-        date: "24 Dec 2026, 15:12",
-        loanNo: "LN-2026-0412",
-        member: "Grace Wanjiku Mwangi",
-        channel: "Check-off Payroll",
-        amount: 21180,
-        postedBy: "Mercy Akinyi",
-    },
-    {
-        ref: "REP-2026-8823",
-        date: "23 Dec 2026, 10:05",
-        loanNo: "LN-2026-0398",
-        member: "David Ochieng Otieno",
-        channel: "M-Pesa Paybill",
-        amount: 29180,
-        postedBy: "Samuel Kiprop",
-    },
-    {
-        ref: "REP-2026-8822",
-        date: "22 Dec 2026, 14:48",
-        loanNo: "LN-2026-0351",
-        member: "Amina Hassan Mohamed",
-        channel: "M-Pesa Paybill",
-        amount: 16200,
-        postedBy: "Mercy Akinyi",
-    },
-    {
-        ref: "REP-2026-8821",
-        date: "19 Dec 2026, 09:20",
-        loanNo: "LN-2026-0404",
-        member: "Lucy Wambui Kariuki",
-        channel: "Bank Transfer",
-        amount: 13400,
-        postedBy: "Beatrice Njeri",
-    },
-];
-
-const formatKsh = (v) => `KSh ${v.toLocaleString("en-KE")}`;
+const formatKsh = (v) => `KSh ${Number(v || 0).toLocaleString("en-KE")}`;
+const formatDateTime = (iso) => {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime())
+        ? iso
+        : d.toLocaleString("en-KE", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+          });
+};
 
 export default function RepaymentsPage() {
-    const [repayments, setRepayments] = useState(INITIAL_REPAYMENTS);
+    const toast = useToast();
+    const [repayments, setRepayments] = useState([]);
+    const [repayableLoans, setRepayableLoans] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
     const [search, setSearch] = useState("");
     const [modalOpen, setModalOpen] = useState(false);
-    const [toast, setToast] = useState("");
+    const [submitting, setSubmitting] = useState(false);
+    const [banner, setBanner] = useState("");
     const [form, setForm] = useState({
-        loanNo: "",
-        member: "",
-        channel: "M-Pesa Paybill",
+        loan_id: "",
+        channel: "MPESA_PAYBILL",
         amount: "",
+        external_reference: "",
+        description: "",
     });
 
-    const filtered = repayments.filter((r) => {
+    const loadData = async () => {
+        setLoading(true);
+        setError("");
+        try {
+            const [repRes, loansRes] = await Promise.all([
+                apiRequest("/api/admin/loans/repayments"),
+                apiRequest("/api/finance/loans"),
+            ]);
+            setRepayments(repRes.items || []);
+            setRepayableLoans(loansRes.items || []);
+        } catch (err) {
+            setError(err.message || "Failed to load loan repayments.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        loadData();
+    }, []);
+
+    const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
-        return (
-            !q ||
-            r.ref.toLowerCase().includes(q) ||
-            r.loanNo.toLowerCase().includes(q) ||
-            r.member.toLowerCase().includes(q)
+        if (!q) return repayments;
+        return repayments.filter(
+            (r) =>
+                r.transaction_number.toLowerCase().includes(q) ||
+                r.loan_number.toLowerCase().includes(q) ||
+                r.member_name.toLowerCase().includes(q)
         );
-    });
+    }, [repayments, search]);
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        const newRow = {
-            ref: `REP-2026-${8825 + repayments.length}`,
-            date: "25 Dec 2026, Just now",
-            loanNo: form.loanNo.toUpperCase(),
-            member: form.member,
-            channel: form.channel,
-            amount: Number(form.amount),
-            postedBy: "Beatrice Njeri",
-        };
-        setRepayments((prev) => [newRow, ...prev]);
-        setToast(`Recorded repayment of ${formatKsh(newRow.amount)} for ${newRow.loanNo}.`);
-        setForm({ loanNo: "", member: "", channel: "M-Pesa Paybill", amount: "" });
-        setModalOpen(false);
+        if (submitting) return;
+        setSubmitting(true);
+        try {
+            const res = await apiRequest("/api/finance/repayments", {
+                method: "POST",
+                body: JSON.stringify({
+                    loan_id: Number(form.loan_id),
+                    amount: Number(form.amount),
+                    channel: form.channel,
+                    external_reference: form.external_reference.trim(),
+                    description: form.description.trim() || undefined,
+                }),
+            });
+            const msg = `Recorded repayment ${res.transaction_number || ""} of ${formatKsh(
+                form.amount
+            )}.`;
+            setBanner(msg);
+            toast.success("Repayment Posted", msg);
+            setForm({
+                loan_id: "",
+                channel: "MPESA_PAYBILL",
+                amount: "",
+                external_reference: "",
+                description: "",
+            });
+            setModalOpen(false);
+            await loadData();
+        } catch (err) {
+            toast.error("Posting Failed", err.message || "Could not record repayment.");
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
@@ -91,7 +114,7 @@ export default function RepaymentsPage() {
                 { label: "Loans", path: "/admin/loans/applications" },
                 { label: "Repayments" },
             ]}
-            subtitle="Post and audit incoming loan installment repayments"
+            subtitle="Audit incoming loan repayments and post authorized repayments via Finance ledger"
             headerActions={
                 <button
                     type="button"
@@ -105,15 +128,21 @@ export default function RepaymentsPage() {
             onSearch={setSearch}
         >
             <div className="space-y-5">
-                {toast && (
+                {banner && (
                     <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-[#DCFCE7] px-4 py-3 text-xs font-medium text-[#00210A] sm:text-sm dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200">
                         <span className="flex items-center gap-2">
                             <CheckCircle2 className="h-4 w-4 text-[#006D30]" />
-                            {toast}
+                            {banner}
                         </span>
-                        <button type="button" onClick={() => setToast("")}>
+                        <button type="button" onClick={() => setBanner("")}>
                             <X className="h-4 w-4" />
                         </button>
+                    </div>
+                )}
+
+                {error && (
+                    <div className="rounded-xl border border-rose-200 bg-[#FEE2E2] px-4 py-3 text-xs font-medium text-[#93000B] dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+                        {error}
                     </div>
                 )}
 
@@ -133,44 +162,59 @@ export default function RepaymentsPage() {
                         <table className="w-full min-w-[780px] border-collapse text-left text-xs sm:text-[13px]">
                             <thead>
                                 <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold uppercase tracking-wide text-[#475569] dark:border-[#1E3A5F] dark:bg-[#183152]/60 dark:text-[#95ACD4]">
-                                    <th className="px-5 py-3.5">Receipt Ref</th>
+                                    <th className="px-5 py-3.5">Ref</th>
                                     <th className="px-5 py-3.5">Date</th>
                                     <th className="px-5 py-3.5">Loan No.</th>
                                     <th className="px-5 py-3.5">Member</th>
                                     <th className="px-5 py-3.5">Channel</th>
-                                    <th className="px-5 py-3.5">Posted By</th>
                                     <th className="px-5 py-3.5 text-right">Amount</th>
+                                    <th className="px-5 py-3.5">Posted By</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E3A5F]">
-                                {filtered.map((r) => (
-                                    <tr
-                                        key={r.ref}
-                                        className="transition-colors hover:bg-[#F8FAFC] dark:hover:bg-[#183152]/40"
-                                    >
-                                        <td className="tabular-nums whitespace-nowrap px-5 py-4 font-semibold text-[#1D5BB8] dark:text-[#60A5FA]">
-                                            {r.ref}
-                                        </td>
-                                        <td className="tabular-nums whitespace-nowrap px-5 py-4 text-[#475569] dark:text-[#95ACD4]">
-                                            {r.date}
-                                        </td>
-                                        <td className="tabular-nums whitespace-nowrap px-5 py-4 font-medium text-[#0F294A] dark:text-white">
-                                            {r.loanNo}
-                                        </td>
-                                        <td className="px-5 py-4 text-[#0F294A] dark:text-white">
-                                            {r.member}
-                                        </td>
-                                        <td className="px-5 py-4 text-[#475569] dark:text-[#C8D6EE]">
-                                            {r.channel}
-                                        </td>
-                                        <td className="px-5 py-4 text-[#475569] dark:text-[#C8D6EE]">
-                                            {r.postedBy}
-                                        </td>
-                                        <td className="tabular-nums whitespace-nowrap px-5 py-4 text-right font-semibold text-[#006D30] dark:text-emerald-400">
-                                            {formatKsh(r.amount)}
+                                {loading ? (
+                                    <tr>
+                                        <td colSpan={7} className="px-5 py-12 text-center text-[#475569] dark:text-[#95ACD4]">
+                                            <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
+                                            Loading repayments...
                                         </td>
                                     </tr>
-                                ))}
+                                ) : filtered.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={7} className="px-5 py-12 text-center text-[#475569] dark:text-[#95ACD4]">
+                                            No loan repayments recorded yet.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filtered.map((r) => (
+                                        <tr
+                                            key={r.loan_repayment_id}
+                                            className="transition-colors hover:bg-[#F8FAFC] dark:hover:bg-[#183152]/40"
+                                        >
+                                            <td className="tabular-nums whitespace-nowrap px-5 py-4 font-semibold text-[#1D5BB8] dark:text-[#60A5FA]">
+                                                {r.transaction_number}
+                                            </td>
+                                            <td className="tabular-nums whitespace-nowrap px-5 py-4 text-[#475569] dark:text-[#C8D6EE]">
+                                                {formatDateTime(r.transaction_date)}
+                                            </td>
+                                            <td className="tabular-nums whitespace-nowrap px-5 py-4 font-medium text-[#0F294A] dark:text-white">
+                                                {r.loan_number}
+                                            </td>
+                                            <td className="px-5 py-4 text-[#0F294A] dark:text-white">
+                                                {r.member_name}
+                                            </td>
+                                            <td className="px-5 py-4 text-[#475569] dark:text-[#C8D6EE]">
+                                                {r.channel}
+                                            </td>
+                                            <td className="tabular-nums whitespace-nowrap px-5 py-4 text-right font-semibold text-[#006D30] dark:text-emerald-400">
+                                                {formatKsh(r.amount)}
+                                            </td>
+                                            <td className="px-5 py-4 text-[#475569] dark:text-[#C8D6EE]">
+                                                {r.posted_by_name}
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
                             </tbody>
                         </table>
                     </div>
@@ -199,55 +243,78 @@ export default function RepaymentsPage() {
                         <div className="space-y-3.5">
                             <label className="block">
                                 <span className="mb-1 block text-xs font-semibold text-[#0F294A] dark:text-[#EBF1FF]">
-                                    Loan Number *
+                                    Loan Account
                                 </span>
-                                <input
+                                <select
                                     required
-                                    value={form.loanNo}
-                                    onChange={(e) => setForm((p) => ({ ...p, loanNo: e.target.value }))}
-                                    placeholder="e.g., LN-2026-0412"
-                                    className="tabular-nums h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
-                                />
+                                    value={form.loan_id}
+                                    onChange={(e) =>
+                                        setForm((p) => ({ ...p, loan_id: e.target.value }))
+                                    }
+                                    className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F294A] outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
+                                >
+                                    <option value="">Select active loan...</option>
+                                    {repayableLoans.map((l) => (
+                                        <option key={l.loan_id} value={String(l.loan_id)}>
+                                            {l.loan_number} — {l.member_name}
+                                        </option>
+                                    ))}
+                                </select>
                             </label>
+
                             <label className="block">
                                 <span className="mb-1 block text-xs font-semibold text-[#0F294A] dark:text-[#EBF1FF]">
-                                    Member Name *
+                                    Amount (KSh)
                                 </span>
                                 <input
+                                    type="number"
+                                    min="1"
+                                    step="0.01"
                                     required
-                                    value={form.member}
-                                    onChange={(e) => setForm((p) => ({ ...p, member: e.target.value }))}
-                                    placeholder="e.g., Grace Wanjiku Mwangi"
+                                    value={form.amount}
+                                    onChange={(e) =>
+                                        setForm((p) => ({ ...p, amount: e.target.value }))
+                                    }
                                     className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
                                 />
                             </label>
+
                             <label className="block">
                                 <span className="mb-1 block text-xs font-semibold text-[#0F294A] dark:text-[#EBF1FF]">
-                                    Channel
+                                    Payment Channel
                                 </span>
                                 <select
                                     value={form.channel}
-                                    onChange={(e) => setForm((p) => ({ ...p, channel: e.target.value }))}
-                                    className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
+                                    onChange={(e) =>
+                                        setForm((p) => ({ ...p, channel: e.target.value }))
+                                    }
+                                    className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F294A] outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
                                 >
-                                    <option>M-Pesa Paybill</option>
-                                    <option>Check-off Payroll</option>
-                                    <option>Bank Transfer</option>
-                                    <option>Cash Counter</option>
+                                    <option value="MPESA_PAYBILL">M-Pesa Paybill</option>
+                                    <option value="MPESA_TILL">M-Pesa Till</option>
+                                    <option value="BANK_TRANSFER">Bank Transfer</option>
+                                    <option value="CASH">Cash</option>
+                                    <option value="CHEQUE">Cheque</option>
                                 </select>
                             </label>
+
                             <label className="block">
                                 <span className="mb-1 block text-xs font-semibold text-[#0F294A] dark:text-[#EBF1FF]">
-                                    Amount (KSh) *
+                                    External Reference / Receipt No.
                                 </span>
                                 <input
+                                    type="text"
                                     required
-                                    type="number"
-                                    min="100"
-                                    value={form.amount}
-                                    onChange={(e) => setForm((p) => ({ ...p, amount: e.target.value }))}
-                                    placeholder="e.g., 21180"
-                                    className="tabular-nums h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
+                                    minLength={3}
+                                    value={form.external_reference}
+                                    onChange={(e) =>
+                                        setForm((p) => ({
+                                            ...p,
+                                            external_reference: e.target.value,
+                                        }))
+                                    }
+                                    placeholder="e.g. UTL9283746"
+                                    className="h-10 w-full rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#183152] dark:text-white"
                                 />
                             </label>
                         </div>
@@ -255,6 +322,7 @@ export default function RepaymentsPage() {
                         <div className="mt-6 flex justify-end gap-2">
                             <button
                                 type="button"
+                                disabled={submitting}
                                 onClick={() => setModalOpen(false)}
                                 className="rounded-lg border border-[#CBD5E1] px-4 py-2 text-xs font-medium text-[#0F294A] dark:border-white/15 dark:text-white"
                             >
@@ -262,8 +330,10 @@ export default function RepaymentsPage() {
                             </button>
                             <button
                                 type="submit"
-                                className="rounded-lg bg-[#1D5BB8] px-4 py-2 text-xs font-medium text-white hover:bg-[#004395]"
+                                disabled={submitting}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D5BB8] px-4 py-2 text-xs font-medium text-white hover:bg-[#004395] disabled:opacity-60"
                             >
+                                {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                                 Post Repayment
                             </button>
                         </div>

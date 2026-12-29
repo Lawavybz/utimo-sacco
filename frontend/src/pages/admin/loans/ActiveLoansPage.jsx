@@ -1,92 +1,109 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { Banknote, Download, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Banknote, Download, Loader2, Search } from "lucide-react";
 import StaffLayout from "../../../components/StaffLayout";
-
-const ACTIVE_LOANS = [
-    {
-        loanNo: "LN-2026-0412",
-        member: "Grace Wanjiku Mwangi",
-        memberNo: "UTM-01042",
-        product: "Development Loan",
-        principal: 450000,
-        balance: 288000,
-        installment: 21180,
-        nextDue: "05 Jan 2027",
-        status: "Performing",
-    },
-    {
-        loanNo: "LN-2026-0398",
-        member: "David Ochieng Otieno",
-        memberNo: "UTM-01089",
-        product: "Business Expansion",
-        principal: 750000,
-        balance: 540000,
-        installment: 29180,
-        nextDue: "10 Jan 2027",
-        status: "Performing",
-    },
-    {
-        loanNo: "LN-2026-0351",
-        member: "Amina Hassan Mohamed",
-        memberNo: "UTM-01154",
-        product: "Emergency Loan",
-        principal: 180000,
-        balance: 72000,
-        installment: 16200,
-        nextDue: "02 Jan 2027",
-        status: "Performing",
-    },
-    {
-        loanNo: "LN-2025-0312",
-        member: "Peter Kamau Njoroge",
-        memberNo: "UTM-00976",
-        product: "Agribusiness",
-        principal: 600000,
-        balance: 412500,
-        installment: 24500,
-        nextDue: "07 Dec 2026",
-        status: "Watchlist",
-    },
-    {
-        loanNo: "LN-2026-0404",
-        member: "Lucy Wambui Kariuki",
-        memberNo: "UTM-01102",
-        product: "School Fees Loan",
-        principal: 150000,
-        balance: 90000,
-        installment: 13400,
-        nextDue: "15 Jan 2027",
-        status: "Performing",
-    },
-];
+import { apiRequest } from "../../../api/client";
 
 const STATUS_BADGE = {
-    Performing:
-        "bg-[#DCFCE7] text-[#00210A] dark:bg-emerald-950/70 dark:text-emerald-300",
-    Watchlist:
-        "bg-[#FEF3C7] text-[#331200] dark:bg-amber-950/70 dark:text-amber-300",
+    Performing: "bg-[#DCFCE7] text-[#00210A] dark:bg-emerald-950/70 dark:text-emerald-300",
+    "In Arrears": "bg-[#FEF3C7] text-[#331200] dark:bg-amber-950/70 dark:text-amber-300",
+    Defaulted: "bg-[#FEE2E2] text-[#93000B] dark:bg-rose-950/70 dark:text-rose-300",
 };
 
-const formatKsh = (v) => `KSh ${v.toLocaleString("en-KE")}`;
+const formatKsh = (v) => `KSh ${Number(v || 0).toLocaleString("en-KE")}`;
+const formatDate = (iso) => {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime())
+        ? iso
+        : d.toLocaleDateString("en-KE", { day: "2-digit", month: "short", year: "numeric" });
+};
 
 export default function ActiveLoansPage() {
+    const [loans, setLoans] = useState([]);
+    const [products, setProducts] = useState([]);
+    const [summary, setSummary] = useState({
+        active_count: 0,
+        outstanding_balance: 0,
+        performing_pct: 0,
+        due_this_month: 0,
+    });
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
     const [search, setSearch] = useState("");
-    const [productFilter, setProductFilter] = useState("All Products");
+    const [productFilter, setProductFilter] = useState("");
+
+    useEffect(() => {
+        let active = true;
+        const load = async () => {
+            setLoading(true);
+            setError("");
+            try {
+                const params = new URLSearchParams();
+                if (productFilter) params.set("loan_product_id", productFilter);
+                const [loansRes, polRes] = await Promise.all([
+                    apiRequest(`/api/admin/loans/active?${params.toString()}`),
+                    apiRequest("/api/admin/loans/policies"),
+                ]);
+                if (active) {
+                    setLoans(loansRes.items || []);
+                    setSummary(loansRes.summary || summary);
+                    setProducts(polRes.items || []);
+                }
+            } catch (err) {
+                if (active) setError(err.message || "Failed to load active loans.");
+            } finally {
+                if (active) setLoading(false);
+            }
+        };
+        load();
+        return () => {
+            active = false;
+        };
+    }, [productFilter]);
 
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
-        return ACTIVE_LOANS.filter((loan) => {
-            const matchQ =
-                !q ||
-                loan.loanNo.toLowerCase().includes(q) ||
-                loan.member.toLowerCase().includes(q) ||
-                loan.memberNo.toLowerCase().includes(q);
-            const matchProduct =
-                productFilter === "All Products" || loan.product === productFilter;
-            return matchQ && matchProduct;
-        });
-    }, [search, productFilter]);
+        if (!q) return loans;
+        return loans.filter(
+            (loan) =>
+                loan.loan_number.toLowerCase().includes(q) ||
+                loan.member_name.toLowerCase().includes(q) ||
+                loan.member_number.toLowerCase().includes(q)
+        );
+    }, [loans, search]);
+
+    const exportCsv = () => {
+        const headers = [
+            "Loan No",
+            "Member",
+            "Member No",
+            "Product",
+            "Principal",
+            "Outstanding Balance",
+            "Next Installment",
+            "Next Due",
+            "Status",
+        ];
+        const rows = filtered.map((l) => [
+            l.loan_number,
+            `"${l.member_name.replace(/"/g, '""')}"`,
+            l.member_number,
+            `"${l.product_name.replace(/"/g, '""')}"`,
+            l.principal_approved,
+            l.outstanding_balance,
+            l.next_installment_amount,
+            l.next_due_date || "",
+            l.display_status,
+        ]);
+        const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "utimo_active_loans.csv";
+        a.click();
+        URL.revokeObjectURL(url);
+    };
 
     return (
         <StaffLayout
@@ -97,12 +114,15 @@ export default function ActiveLoansPage() {
                 { label: "Loans", path: "/admin/loans/applications" },
                 { label: "Active Loans" },
             ]}
-            subtitle="312 active loan facilities totaling KSh 98,420,000 in outstanding principal"
+            subtitle={`${summary.active_count} active loan facilities totaling ${formatKsh(
+                summary.outstanding_balance
+            )} in outstanding principal`}
             headerActions={
                 <button
                     type="button"
-                    onClick={() => window.alert("Exported active loans book to CSV.")}
-                    className="inline-flex items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-medium text-[#0F294A] hover:bg-[#F8FAFC] sm:text-sm dark:border-white/15 dark:bg-[#183152] dark:text-white"
+                    onClick={exportCsv}
+                    disabled={filtered.length === 0}
+                    className="inline-flex items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-medium text-[#0F294A] hover:bg-[#F8FAFC] disabled:opacity-50 sm:text-sm dark:border-white/15 dark:bg-[#183152] dark:text-white"
                 >
                     <Download className="h-4 w-4 text-[#475569] dark:text-[#95ACD4]" />
                     Export Loan Book
@@ -111,12 +131,29 @@ export default function ActiveLoansPage() {
             onSearch={setSearch}
         >
             <div className="space-y-5">
-                {/* KPI Strip */}
+                {error && (
+                    <div className="rounded-xl border border-rose-200 bg-[#FEE2E2] px-4 py-3 text-xs font-medium text-[#93000B] dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200">
+                        {error}
+                    </div>
+                )}
+
                 <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     {[
-                        { label: "Outstanding Balance", value: "KSh 98,420,000", meta: "312 active facilities" },
-                        { label: "Performing Portfolio", value: "95.75%", meta: "Current on installments" },
-                        { label: "Due This Month", value: "KSh 12,480,000", meta: "Expected collections" },
+                        {
+                            label: "Outstanding Balance",
+                            value: formatKsh(summary.outstanding_balance),
+                            meta: `${summary.active_count} active facilities`,
+                        },
+                        {
+                            label: "Performing Portfolio",
+                            value: `${summary.performing_pct}%`,
+                            meta: "Current on installments",
+                        },
+                        {
+                            label: "Due This Month",
+                            value: formatKsh(summary.due_this_month),
+                            meta: "Expected collections",
+                        },
                     ].map((kpi) => (
                         <div
                             key={kpi.label}
@@ -128,14 +165,13 @@ export default function ActiveLoansPage() {
                             <p className="tabular-nums mt-2 text-2xl font-bold text-[#0F294A] dark:text-white">
                                 {kpi.value}
                             </p>
-                            <p className="mt-1 text-xs text-[#475569] dark:text-[#95ACD4]">
+                            <p className="mt-1 text-xs text-[#64748B] dark:text-[#95ACD4]">
                                 {kpi.meta}
                             </p>
                         </div>
                     ))}
                 </section>
 
-                {/* Filter Bar */}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="relative w-full sm:w-72">
                         <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
@@ -147,102 +183,95 @@ export default function ActiveLoansPage() {
                             className="h-10 w-full rounded-lg border border-[#CBD5E1] bg-white pl-9 pr-3 text-sm text-[#0F294A] outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#0F294A] dark:text-white dark:placeholder-[#95ACD4]"
                         />
                     </div>
+
                     <select
                         value={productFilter}
                         onChange={(e) => setProductFilter(e.target.value)}
                         className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F294A] outline-none focus:border-[#1D5BB8] dark:border-white/15 dark:bg-[#0F294A] dark:text-white"
                     >
-                        <option>All Products</option>
-                        <option>Development Loan</option>
-                        <option>Business Expansion</option>
-                        <option>Emergency Loan</option>
-                        <option>Agribusiness</option>
-                        <option>School Fees Loan</option>
+                        <option value="">All Products</option>
+                        {products.map((p) => (
+                            <option key={p.loan_product_id} value={String(p.loan_product_id)}>
+                                {p.product_name}
+                            </option>
+                        ))}
                     </select>
                 </div>
 
-                {/* Table */}
                 <section className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xs dark:border-[#1E3A5F] dark:bg-[#0F294A]">
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[880px] border-collapse text-left text-xs sm:text-[13px]">
+                        <table className="w-full min-w-[840px] border-collapse text-left text-xs sm:text-[13px]">
                             <thead>
                                 <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold uppercase tracking-wide text-[#475569] dark:border-[#1E3A5F] dark:bg-[#183152]/60 dark:text-[#95ACD4]">
                                     <th className="px-5 py-3.5">Loan No.</th>
                                     <th className="px-5 py-3.5">Member</th>
                                     <th className="px-5 py-3.5">Product</th>
+                                    <th className="px-5 py-3.5 text-right">Principal</th>
                                     <th className="px-5 py-3.5 text-right">Balance</th>
-                                    <th className="px-5 py-3.5">Repaid Progress</th>
+                                    <th className="px-5 py-3.5 text-right">Next Installment</th>
                                     <th className="px-5 py-3.5">Next Due</th>
                                     <th className="px-5 py-3.5">Status</th>
-                                    <th className="px-5 py-3.5 text-right">Action</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E3A5F]">
-                                {filtered.map((loan) => {
-                                    const pct = Math.round(
-                                        ((loan.principal - loan.balance) / loan.principal) * 100
-                                    );
-                                    return (
+                                {loading ? (
+                                    <tr>
+                                        <td colSpan={8} className="px-5 py-12 text-center text-[#475569] dark:text-[#95ACD4]">
+                                            <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
+                                            Loading active loans...
+                                        </td>
+                                    </tr>
+                                ) : filtered.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={8} className="px-5 py-12 text-center text-[#475569] dark:text-[#95ACD4]">
+                                            No active loans found.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filtered.map((loan) => (
                                         <tr
-                                            key={loan.loanNo}
+                                            key={loan.loan_id}
                                             className="transition-colors hover:bg-[#F8FAFC] dark:hover:bg-[#183152]/40"
                                         >
                                             <td className="tabular-nums whitespace-nowrap px-5 py-4 font-semibold text-[#1D5BB8] dark:text-[#60A5FA]">
-                                                {loan.loanNo}
+                                                {loan.loan_number}
                                             </td>
                                             <td className="px-5 py-4">
                                                 <p className="font-semibold text-[#0F294A] dark:text-white">
-                                                    {loan.member}
+                                                    {loan.member_name}
                                                 </p>
                                                 <p className="tabular-nums text-xs text-[#475569] dark:text-[#95ACD4]">
-                                                    {loan.memberNo}
+                                                    {loan.member_number}
                                                 </p>
                                             </td>
                                             <td className="px-5 py-4 text-[#475569] dark:text-[#C8D6EE]">
-                                                {loan.product}
+                                                {loan.product_name}
                                             </td>
-                                            <td className="tabular-nums whitespace-nowrap px-5 py-4 text-right">
-                                                <p className="font-semibold text-[#0F294A] dark:text-white">
-                                                    {formatKsh(loan.balance)}
-                                                </p>
-                                                <p className="text-[11px] text-[#475569] dark:text-[#95ACD4]">
-                                                    of {formatKsh(loan.principal)}
-                                                </p>
+                                            <td className="tabular-nums whitespace-nowrap px-5 py-4 text-right text-[#475569] dark:text-[#C8D6EE]">
+                                                {formatKsh(loan.principal_approved)}
                                             </td>
-                                            <td className="w-40 px-5 py-4">
-                                                <div className="mb-1 flex justify-between text-[11px] tabular-nums text-[#475569] dark:text-[#95ACD4]">
-                                                    <span>{pct}%</span>
-                                                    <span>{formatKsh(loan.installment)}/mo</span>
-                                                </div>
-                                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EFF4FF] dark:bg-[#183152]">
-                                                    <div
-                                                        className="h-full rounded-full bg-[#1D5BB8]"
-                                                        style={{ width: `${pct}%` }}
-                                                    />
-                                                </div>
+                                            <td className="tabular-nums whitespace-nowrap px-5 py-4 text-right font-semibold text-[#0F294A] dark:text-white">
+                                                {formatKsh(loan.outstanding_balance)}
+                                            </td>
+                                            <td className="tabular-nums whitespace-nowrap px-5 py-4 text-right text-[#475569] dark:text-[#C8D6EE]">
+                                                {formatKsh(loan.next_installment_amount)}
                                             </td>
                                             <td className="tabular-nums whitespace-nowrap px-5 py-4 text-[#475569] dark:text-[#C8D6EE]">
-                                                {loan.nextDue}
+                                                {formatDate(loan.next_due_date)}
                                             </td>
                                             <td className="px-5 py-4">
                                                 <span
-                                                    className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_BADGE[loan.status]
-                                                        }`}
+                                                    className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                                        STATUS_BADGE[loan.display_status] ||
+                                                        "bg-slate-100 text-slate-700"
+                                                    }`}
                                                 >
-                                                    {loan.status}
+                                                    {loan.display_status}
                                                 </span>
                                             </td>
-                                            <td className="whitespace-nowrap px-5 py-4 text-right">
-                                                <Link
-                                                    to="/admin/loans/repayments"
-                                                    className="font-medium text-[#1D5BB8] hover:underline dark:text-[#60A5FA]"
-                                                >
-                                                    Post Payment
-                                                </Link>
-                                            </td>
                                         </tr>
-                                    );
-                                })}
+                                    ))
+                                )}
                             </tbody>
                         </table>
                     </div>
