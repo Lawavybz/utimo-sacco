@@ -204,6 +204,13 @@ def health() -> dict:
     }
 
 
+@app.get("/metadata")
+def get_metadata() -> dict:
+    if not metadata:
+        raise HTTPException(status_code=503, detail="Model metadata not loaded.")
+    return metadata
+
+
 @app.post("/predict")
 def predict(payload: PredictionRequest) -> dict:
     if model is None:

@@ -12,6 +12,7 @@ from app.routers.officer_risk import router as officer_risk_router
 from app.routers.committee import router as committee_router
 from app.routers import finance
 from app.routers import admin
+from app.routers import ml_monitoring
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -38,6 +39,7 @@ app.include_router(officer_risk_router)
 app.include_router(committee_router)
 app.include_router(finance.router)
 app.include_router(admin.router)
+app.include_router(ml_monitoring.router)
 
 
 @app.get("/")

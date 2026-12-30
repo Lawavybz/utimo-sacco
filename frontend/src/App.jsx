@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import MemberLoginPage from './pages/auth/MemberLoginPage'
 import StaffLoginPage from './pages/auth/StaffLoginPage'
 import OtpVerifyPage from './pages/auth/OtpVerifyPage'
+import MlServicePortalPage from './pages/ml/MlServicePortalPage'
 import AdminWorkspacePage from './pages/admin/AdminWorkspacePage'
 import AdminDashboardPage from './pages/admin/AdminDashboardPage'
 import AllMembersPage from './pages/admin/members/AllMembersPage'
@@ -110,6 +111,8 @@ export default function App() {
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<MemberLoginPage />} />
           <Route path="/staff-login" element={<StaffLoginPage />} />
+          <Route path="/ml_service" element={<MlServicePortalPage />} />
+          <Route path="/ml-service" element={<Navigate to="/ml_service" replace />} />
           <Route path="/verify-otp" element={<OtpVerifyPage />} />
 
           {/* Admin & Staff Routes */}
