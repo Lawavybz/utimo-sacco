@@ -16,13 +16,17 @@ from .common import (
     ROLE_REDIRECT_MAP,
     StaffFirstLoginChangeRequest,
     StaffLoginRequest,
+    create_db_session,
     get_user_roles,
 )
 
 router = APIRouter()
 
+
 @router.post("/staff/login")
-def staff_login(body: StaffLoginRequest, db: Session = Depends(get_db)):
+def staff_login(
+    body: StaffLoginRequest, request: Request, db: Session = Depends(get_db)
+):
     user = (
         db.query(User)
         .filter(User.email == body.email.strip().lower(), User.user_type == "STAFF")
@@ -65,11 +69,16 @@ def staff_login(body: StaffLoginRequest, db: Session = Depends(get_db)):
     redirect_path = ROLE_REDIRECT_MAP.get(primary_role, "/admin")
 
     user.last_login_at = datetime.utcnow()
+    session_row = create_db_session(db, user.user_id, request)
     db.commit()
 
     token = create_access_token(
         subject=str(user.user_id),
-        extra_claims={"user_type": user.user_type, "roles": roles},
+        extra_claims={
+            "user_type": user.user_type,
+            "roles": roles,
+            "sid": session_row.auth_session_id,
+        },
     )
 
     return {
@@ -91,6 +100,7 @@ def staff_login(body: StaffLoginRequest, db: Session = Depends(get_db)):
 @router.post("/staff/first-login-password")
 def staff_first_login_password(
     body: StaffFirstLoginChangeRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     try:
@@ -147,6 +157,7 @@ def staff_first_login_password(
     user.password_hash = hash_secret(body.new_password)
     user.account_status = "ACTIVE"
     user.last_login_at = datetime.utcnow()
+    session_row = create_db_session(db, user.user_id, request)
     db.commit()
 
     roles = get_user_roles(db, user.user_id)
@@ -155,7 +166,11 @@ def staff_first_login_password(
 
     token = create_access_token(
         subject=str(user.user_id),
-        extra_claims={"user_type": user.user_type, "roles": roles},
+        extra_claims={
+            "user_type": user.user_type,
+            "roles": roles,
+            "sid": session_row.auth_session_id,
+        },
     )
 
     return {
@@ -172,5 +187,3 @@ def staff_first_login_password(
             "roles": roles,
         },
     }
-
-

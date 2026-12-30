@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -14,6 +14,7 @@ from .common import (
     MemberLoginRequest,
     ResendOtpRequest,
     VerifyOtpRequest,
+    create_db_session,
     get_user_roles,
     mask_phone,
 )
@@ -91,7 +92,7 @@ def member_login(body: MemberLoginRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/member/verify-otp")
-def verify_member_otp(body: VerifyOtpRequest, db: Session = Depends(get_db)):
+def verify_member_otp(body: VerifyOtpRequest, request: Request, db: Session = Depends(get_db)):
     challenge = (
         db.query(AuthChallenge)
         .filter(
@@ -136,6 +137,7 @@ def verify_member_otp(body: VerifyOtpRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.user_id == challenge.user_id).first()
     member = db.query(Member).filter(Member.member_id == user.member_id).first()
     user.last_login_at = datetime.utcnow()
+    session_row = create_db_session(db, user.user_id, request)
     db.commit()
 
     roles = get_user_roles(db, user.user_id)
@@ -145,6 +147,7 @@ def verify_member_otp(body: VerifyOtpRequest, db: Session = Depends(get_db)):
             "user_type": user.user_type,
             "member_number": member.member_number if member else None,
             "roles": roles,
+            "sid": session_row.auth_session_id,
         },
     )
 
