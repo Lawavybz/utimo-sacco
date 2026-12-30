@@ -132,7 +132,7 @@ export default function MemberProfilePage() {
                 </button>
             }
         >
-            <div className="mx-auto max-w-4xl space-y-5">
+            <div className="mx-auto max-w-4xl ">
                 {error && (
                     <AlertBanner
                         type="error"

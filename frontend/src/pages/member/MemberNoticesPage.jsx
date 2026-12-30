@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
     AlertTriangle,
@@ -18,11 +18,10 @@ import { apiRequest } from "../../api/client";
 import { useToast } from "../../context/ToastContext";
 
 const GROUP_FILTERS = [
-    { id: "All", label: "All" },
+    { id: "Unread", label: "Unread" },
     { id: "Alerts", label: "Account Alerts" },
     { id: "Announcements", label: "Announcements" },
-    { id: "Unread", label: "Unread" },
-    { id: "Read", label: "Read" },
+    { id: "Read", label: "Read History" },
 ];
 
 function formatDateTime(dateValue) {
@@ -115,11 +114,11 @@ export default function MemberNoticesPage() {
     const [error, setError] = useState("");
     const [items, setItems] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
-    const [activeFilter, setActiveFilter] = useState("All");
+    const [activeFilter, setActiveFilter] = useState("Unread");
     const [markingKey, setMarkingKey] = useState(null);
     const [markingAll, setMarkingAll] = useState(false);
 
-    const fetchInbox = async () => {
+    const fetchInbox = useCallback(async () => {
         setLoading(true);
         setError("");
         try {
@@ -138,34 +137,38 @@ export default function MemberNoticesPage() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [toast]);
 
     useEffect(() => {
         fetchInbox();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [fetchInbox]);
 
+    // Active tabs (Unread, Account Alerts, Announcements) show UNREAD items only
+    // so marking an item as read clears it immediately and prevents clutter.
     const counts = useMemo(() => {
-        const alerts = items.filter((i) => i.source === "NOTIFICATION").length;
-        const announcements = items.filter((i) => i.source === "NOTICE").length;
-        const unread = items.filter((i) => i.unread).length;
-        const read = items.length - unread;
+        const unreadAlerts = items.filter(
+            (i) => i.source === "NOTIFICATION" && i.unread
+        ).length;
+        const unreadAnnouncements = items.filter(
+            (i) => i.source === "NOTICE" && i.unread
+        ).length;
+        const unreadTotal = unreadAlerts + unreadAnnouncements;
+        const readTotal = items.filter((i) => !i.unread).length;
         return {
-            All: items.length,
-            Alerts: alerts,
-            Announcements: announcements,
-            Unread: unread,
-            Read: read,
+            Unread: unreadTotal,
+            Alerts: unreadAlerts,
+            Announcements: unreadAnnouncements,
+            Read: readTotal,
         };
     }, [items]);
 
     const filteredItems = useMemo(() => {
         return items.filter((item) => {
-            if (activeFilter === "Alerts") return item.source === "NOTIFICATION";
-            if (activeFilter === "Announcements") return item.source === "NOTICE";
             if (activeFilter === "Unread") return item.unread;
+            if (activeFilter === "Alerts") return item.source === "NOTIFICATION" && item.unread;
+            if (activeFilter === "Announcements") return item.source === "NOTICE" && item.unread;
             if (activeFilter === "Read") return !item.unread;
-            return true;
+            return item.unread;
         });
     }, [items, activeFilter]);
 
@@ -202,7 +205,7 @@ export default function MemberNoticesPage() {
             });
             setItems((prev) => prev.map((n) => ({ ...n, unread: false })));
             setUnreadCount(0);
-            toast.success("All caught up", "All alerts and announcements marked as read.");
+            toast.success("All caught up", "All unread alerts and announcements cleared.");
             window.dispatchEvent(new Event("utimo:member-counts-updated"));
         } catch (err) {
             toast.error("Could not update inbox", err?.message || "Try again.");
@@ -211,57 +214,47 @@ export default function MemberNoticesPage() {
         }
     };
 
+    const headerActions = (
+        <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F0FA] dark:bg-blue-950/60 px-3 py-1.5 text-xs font-semibold text-[#002E6A] dark:text-blue-300 tabular-nums">
+                <Bell className="w-3.5 h-3.5" />
+                {unreadCount} Unread
+            </span>
+            <button
+                type="button"
+                onClick={fetchInbox}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-[#0F294A] dark:text-white transition-colors"
+            >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                Refresh
+            </button>
+            {unreadCount > 0 && (
+                <button
+                    type="button"
+                    onClick={markAllAsRead}
+                    disabled={markingAll}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D5BB8] hover:bg-[#164A96] disabled:opacity-60 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors"
+                >
+                    <CheckCheck className="w-3.5 h-3.5" />
+                    {markingAll ? "Marking…" : "Mark all read"}
+                </button>
+            )}
+        </div>
+    );
+
     return (
-        <MemberLayout title="Notices & Alerts">
-            <div className="space-y-5 max-w-4xl">
-                {/* Header & Breadcrumb */}
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                            <Link
-                                to="/member"
-                                className="hover:text-[#1D5BB8] dark:hover:text-blue-400"
-                            >
-                                Home
-                            </Link>{" "}
-                            <span className="mx-1">›</span>
-                            <span className="font-semibold text-[#0F294A] dark:text-white">
-                                Notices &amp; Alerts
-                            </span>
-                        </p>
-                        <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-                            Personal account transaction alerts alongside official SACCO announcements and policy updates.
-                        </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F0FA] dark:bg-blue-950/60 px-3 py-1 text-xs font-semibold text-[#002E6A] dark:text-blue-300 tabular-nums">
-                            <Bell className="w-3.5 h-3.5" />
-                            {unreadCount} Unread
-                        </span>
-                        <button
-                            type="button"
-                            onClick={fetchInbox}
-                            disabled={loading}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-[#0F294A] dark:text-white transition-colors"
-                        >
-                            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-                            Refresh
-                        </button>
-                        {unreadCount > 0 && (
-                            <button
-                                type="button"
-                                onClick={markAllAsRead}
-                                disabled={markingAll}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 px-3 py-1.5 text-xs font-semibold text-[#0F294A] dark:text-white transition-colors"
-                            >
-                                <CheckCheck className="w-3.5 h-3.5" />
-                                {markingAll ? "Marking…" : "Mark all read"}
-                            </button>
-                        )}
-                    </div>
-                </div>
-
+        <MemberLayout
+            title="Notices & Alerts"
+            icon={Bell}
+            breadcrumbs={[
+                { label: "Home", path: "/member" },
+                { label: "Notices & Alerts" },
+            ]}
+            subtitle="Unread transaction alerts and official SACCO announcements. Once marked as read, items move to Read History so your inbox stays clean."
+            headerActions={headerActions}
+        >
+            <div className="space-y-5 w-full">
                 {error && (
                     <AlertBanner
                         type="error"
@@ -272,8 +265,8 @@ export default function MemberNoticesPage() {
                     />
                 )}
 
-                {/* Grouping & Read Filter Pills */}
-                <div className="flex flex-wrap gap-2">
+                {/* Grouping Filter Pills */}
+                <div className="flex flex-wrap items-center gap-2">
                     {GROUP_FILTERS.map((filter) => {
                         const isActive = activeFilter === filter.id;
                         return (
@@ -281,7 +274,7 @@ export default function MemberNoticesPage() {
                                 key={filter.id}
                                 type="button"
                                 onClick={() => setActiveFilter(filter.id)}
-                                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${isActive
+                                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${isActive
                                         ? "bg-[#1D5BB8] text-white"
                                         : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600"
                                     }`}
@@ -302,35 +295,37 @@ export default function MemberNoticesPage() {
 
                 {/* Cards */}
                 {loading ? (
-                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
+                    <div className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
                         <Loader2 className="w-6 h-6 animate-spin text-[#1D5BB8]" />
                         <p className="text-sm">Loading notices and account alerts…</p>
                     </div>
                 ) : filteredItems.length === 0 ? (
-                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center space-y-2">
+                    <div className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center space-y-2">
                         {activeFilter === "Announcements" ? (
                             <Megaphone className="w-7 h-7 mx-auto text-slate-400" />
                         ) : (
-                            <Bell className="w-7 h-7 mx-auto text-slate-400" />
+                            <CheckCircle2 className="w-7 h-7 mx-auto text-emerald-500" />
                         )}
                         <p className="text-sm font-semibold text-[#0F294A] dark:text-white">
-                            {items.length === 0
-                                ? "No notices or account alerts yet"
-                                : "No items match this filter"}
+                            {activeFilter === "Read"
+                                ? "No read messages in history yet"
+                                : "You're all caught up"}
                         </p>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Transaction receipts, loan updates, and official SACCO announcements will appear here.
+                            {activeFilter === "Read"
+                                ? "Alerts and announcements you mark as read will appear here."
+                                : "No unread items right now. Switch to Read History to review past alerts."}
                         </p>
                     </div>
                 ) : (
-                    <div className="space-y-3">
+                    <div className="grid grid-cols-1 gap-3 w-full">
                         {filteredItems.map((item) => {
                             const { Icon, iconClass, badgeClass } = alertVisual(item);
                             return (
                                 <article
                                     key={item.id}
-                                    className={`rounded-xl border p-5 transition-colors ${item.unread
-                                            ? "border-[#1D5BB8]/50 bg-[#E6F0FA]/30 dark:bg-blue-950/20"
+                                    className={`w-full rounded-xl border p-5 transition-colors ${item.unread
+                                            ? "border-[#1D5BB8]/45 bg-[#E6F0FA]/30 dark:bg-blue-950/20"
                                             : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
                                         }`}
                                 >
@@ -343,7 +338,7 @@ export default function MemberNoticesPage() {
                                                 />
                                             )}
                                             <Icon className={`w-4 h-4 ${iconClass}`} />
-                                            <span className={`px-2 py-0.5 rounded-full text-[11px] ${badgeClass}`}>
+                                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] ${badgeClass}`}>
                                                 {formatAudience(item)}
                                             </span>
                                             {item.unread && (
@@ -382,10 +377,10 @@ export default function MemberNoticesPage() {
                                                     type="button"
                                                     disabled={markingKey === item.id}
                                                     onClick={() => markAsRead(item)}
-                                                    className="text-xs font-semibold text-[#1D5BB8] dark:text-blue-400 hover:underline disabled:opacity-60"
+                                                    className="inline-flex items-center gap-1 rounded-lg border border-[#1D5BB8]/30 bg-white dark:bg-slate-900 hover:bg-[#E6F0FA] dark:hover:bg-blue-950/40 px-3 py-1 text-xs font-semibold text-[#1D5BB8] dark:text-blue-400 transition-colors disabled:opacity-60"
                                                 >
                                                     {markingKey === item.id
-                                                        ? "Saving…"
+                                                        ? "Clearing…"
                                                         : "Mark as read"}
                                                 </button>
                                             )}

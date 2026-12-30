@@ -461,7 +461,7 @@ export default function ApplyLoanPage() {
 
     return (
         <MemberLayout title="Apply for a Loan">
-            <div className="space-y-5 max-w-4xl">
+            <div className="space-y-5 w-full">
                 {/* Breadcrumb & Intro */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                     <div>

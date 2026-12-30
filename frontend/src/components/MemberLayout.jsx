@@ -60,7 +60,7 @@ export default function MemberLayout({
     const fetchLiveCounts = useCallback(async () => {
         try {
             const [noticesRes, appsRes, infoRes, guarRes] = await Promise.allSettled([
-                apiRequest("/api/members/me/notices"),
+                apiRequest("/api/members/me/inbox"),
                 apiRequest("/api/loans/me/applications"),
                 apiRequest("/api/loans/me/info-requests"),
                 apiRequest("/api/loans/me/guarantor-requests"),

@@ -135,7 +135,7 @@ export default function MemberActiveLoansPage() {
 
     return (
         <MemberLayout title="Active Loans">
-            <div className="space-y-5 max-w-5xl">
+            <div className="space-y-5 w-full">
                 {/* Breadcrumb */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs text-slate-500 dark:text-slate-400">

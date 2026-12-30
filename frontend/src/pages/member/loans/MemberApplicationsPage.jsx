@@ -174,7 +174,7 @@ export default function MemberApplicationsPage() {
 
     return (
         <MemberLayout title="My Applications">
-            <div className="space-y-5 max-w-5xl">
+            <div className="space-y-5 w-full">
                 {/* Breadcrumb & CTA */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div>

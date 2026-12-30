@@ -186,7 +186,7 @@ export default function MemberHelpPage() {
 
     return (
         <MemberLayout title="Help & Support">
-            <div className="space-y-5 max-w-5xl">
+            <div className="space-y-5 w-full">
                 {/* Breadcrumb */}
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                     <Link
