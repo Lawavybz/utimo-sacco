@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
     CheckCircle2,
     XCircle,
@@ -84,7 +85,8 @@ const VARIANTS = {
             "border-amber-400 bg-[#FFFBEB] text-[#331200] dark:border-amber-600 dark:bg-amber-950/50 dark:text-amber-100",
         pill: "bg-[#9B4500] text-white",
         iconColor: "text-[#9B4500] dark:text-amber-400",
-        actionBtn: "border border-slate-300 bg-white text-[#0F294A] hover:bg-slate-50 dark:bg-slate-900 dark:text-white dark:border-slate-700",
+        actionBtn:
+            "border border-slate-300 bg-white text-[#0F294A] hover:bg-slate-50 dark:bg-slate-900 dark:text-white dark:border-slate-700",
         linkBtn: "text-[#9B4500] dark:text-amber-300 underline",
     },
 };
@@ -96,13 +98,36 @@ export default function AlertBanner({
     actionLabel,
     onAction,
     actionStyle = "button", // "button" | "link"
-    dismissible = false,
+    dismissible = true,
     onDismiss,
+    autoDismissMs = 0,
     progress = null, // optional 0..100 for pending progress bar
     className = "",
 }) {
+    const [dismissed, setDismissed] = useState(false);
+
+    useEffect(() => {
+        setDismissed(false);
+    }, [type, title, message]);
+
+    useEffect(() => {
+        if (!autoDismissMs || autoDismissMs <= 0 || dismissed) return;
+        const timer = setTimeout(() => {
+            setDismissed(true);
+            if (onDismiss) onDismiss();
+        }, autoDismissMs);
+        return () => clearTimeout(timer);
+    }, [autoDismissMs, dismissed, onDismiss]);
+
+    if (dismissed) return null;
+
     const v = VARIANTS[type] || VARIANTS.info;
     const Icon = v.icon;
+
+    const handleClose = () => {
+        setDismissed(true);
+        if (onDismiss) onDismiss();
+    };
 
     return (
         <div
@@ -115,7 +140,9 @@ export default function AlertBanner({
 
                 <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${v.pill}`}>
+                        <span
+                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${v.pill}`}
+                        >
                             {v.label}
                         </span>
                         {title && <p className="text-sm font-semibold">{title}</p>}
@@ -157,11 +184,12 @@ export default function AlertBanner({
                     )}
                 </div>
 
-                {dismissible && onDismiss && (
+                {dismissible && (
                     <button
                         type="button"
-                        onClick={onDismiss}
+                        onClick={handleClose}
                         aria-label="Dismiss notification"
+                        title="Close"
                         className="rounded-md p-1 opacity-70 hover:opacity-100 hover:bg-black/5 focus:outline-none focus:ring-2 focus:ring-[#1D5BB8] cursor-pointer dark:hover:bg-white/10"
                     >
                         <X className="h-4 w-4" />
