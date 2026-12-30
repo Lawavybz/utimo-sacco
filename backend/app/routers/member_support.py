@@ -372,7 +372,7 @@ def create_support_request(
         event_code="SUPPORT_REQUEST_OPENED",
         title=f"New Support Request ({request_number})",
         message=f"{category.replace('_', ' ').title()}: {subject}",
-        target_path="/admin/members",
+        target_path=f"/admin/support?ticket={support_request_id}",
         entity_type="SUPPORT_REQUEST",
         entity_id=support_request_id,
         notification_type="INFO",
@@ -476,18 +476,18 @@ def add_support_reply(
             ),
             {"request_id": support_request_id},
         )
-        
+
     notify_role(
         db,
         "ADMINISTRATOR",
         event_code="SUPPORT_REQUEST_REPLIED",
         title=f"Member Replied to Support Ticket (#{support_request_id})",
         message=reply_text[:200],
-        target_path="/admin/members",
+        target_path=f"/admin/support?ticket={support_request_id}",
         entity_type="SUPPORT_REQUEST",
         entity_id=support_request_id,
         notification_type="INFO",
-    )    
+    )
 
     db.commit()
 

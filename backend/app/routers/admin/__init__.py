@@ -9,6 +9,7 @@ from . import (
     savings,
     settings,
     staff,
+    support,
     transactions,
 )
 
@@ -21,4 +22,5 @@ router.include_router(reports.router)
 router.include_router(savings.router)
 router.include_router(settings.router)
 router.include_router(staff.router)
+router.include_router(support.router)
 router.include_router(transactions.router)

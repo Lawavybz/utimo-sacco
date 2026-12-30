@@ -90,8 +90,20 @@ function getNotificationVisual(item) {
     };
 }
 
+function getNotificationTargetPath(item) {
+    const entityType = String(item?.entity_type || "").toUpperCase();
+    const code = String(item?.event_code || "").toUpperCase();
+    if (entityType === "SUPPORT_REQUEST" || code.includes("SUPPORT_REQUEST")) {
+        return item?.entity_id
+            ? `/admin/support?ticket=${item.entity_id}`
+            : "/admin/support";
+    }
+    return item?.target_path || "";
+}
+
 function getLinkLabel(item) {
-    const path = String(item?.target_path || "");
+    const path = String(getNotificationTargetPath(item) || "");
+    if (path.includes("/admin/support")) return "Open Support Ticket";
     if (path.includes("committee")) return "Open Committee Queue";
     if (path.includes("overdue")) return "View Overdue Loans";
     if (path.includes("members/applications")) return "Review Applications";
@@ -220,9 +232,8 @@ export default function NotificationsPage() {
                         className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-medium text-[#0F294A] transition-colors hover:bg-[#F8FAFC] disabled:opacity-50 sm:text-sm dark:border-white/15 dark:bg-[#183152] dark:text-white"
                     >
                         <RefreshCw
-                            className={`h-4 w-4 text-[#475569] dark:text-[#95ACD4] ${
-                                refreshing ? "animate-spin" : ""
-                            }`}
+                            className={`h-4 w-4 text-[#475569] dark:text-[#95ACD4] ${refreshing ? "animate-spin" : ""
+                                }`}
                         />
                         Refresh
                     </button>
@@ -259,11 +270,10 @@ export default function NotificationsPage() {
                             key={tab}
                             type="button"
                             onClick={() => setFilter(tab)}
-                            className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                                filter === tab
+                            className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${filter === tab
                                     ? "bg-[#1D5BB8] text-white"
                                     : "border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#EFF4FF] dark:border-white/15 dark:bg-[#0F294A] dark:text-[#C8D6EE]"
-                            }`}
+                                }`}
                         >
                             {tab}
                         </button>
@@ -288,11 +298,10 @@ export default function NotificationsPage() {
                             return (
                                 <div
                                     key={item.id}
-                                    className={`flex flex-col gap-3 p-4 transition-colors sm:flex-row sm:items-start sm:justify-between sm:p-5 ${
-                                        item.unread
+                                    className={`flex flex-col gap-3 p-4 transition-colors sm:flex-row sm:items-start sm:justify-between sm:p-5 ${item.unread
                                             ? "bg-[#EFF4FF]/60 dark:bg-[#183152]/60"
                                             : "bg-white dark:bg-[#0F294A]"
-                                    }`}
+                                        }`}
                                 >
                                     <div className="flex min-w-0 items-start gap-3.5">
                                         <div
@@ -316,7 +325,7 @@ export default function NotificationsPage() {
                                                 {item.target_path && (
                                                     <>
                                                         <Link
-                                                            to={item.target_path}
+                                                            to={getNotificationTargetPath(item)}
                                                             className="font-semibold text-[#1D5BB8] hover:underline dark:text-[#60A5FA]"
                                                         >
                                                             {getLinkLabel(item)}

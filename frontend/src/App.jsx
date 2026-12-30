@@ -32,6 +32,7 @@ import RolesPermissionsPage from './pages/admin/staff/RolesPermissionsPage'
 import ApprovalLimitsPage from './pages/admin/staff/ApprovalLimitsPage'
 import ReportsPage from './pages/admin/ReportsPage'
 import NotificationsPage from './pages/admin/NotificationsPage'
+import SupportRequestsPage from './pages/admin/SupportRequestsPage'
 import SaccoProfilePage from './pages/admin/settings/SaccoProfilePage'
 import SystemSettingsPage from './pages/admin/settings/SystemSettingsPage'
 import AuditLogPage from './pages/admin/settings/AuditLogPage'
@@ -152,6 +153,7 @@ export default function App() {
             <Route path="/admin/reports/financial" element={<ReportsPage initialTab="financial" />} />
             <Route path="/admin/reports/risk" element={<ReportsPage initialTab="risk" />} />
             <Route path="/admin/notifications" element={<NotificationsPage />} />
+            <Route path="/admin/support" element={<SupportRequestsPage />} />
             <Route path="/admin/settings/profile" element={<SaccoProfilePage />} />
             <Route path="/admin/settings/system" element={<SystemSettingsPage />} />
             <Route path="/admin/settings/audit-log" element={<AuditLogPage />} />
