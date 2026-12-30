@@ -9,6 +9,8 @@ import {
     BarChart3,
     Bell,
     Settings,
+    Bus,
+    LifeBuoy,
 } from "lucide-react";
 
 export const ADMIN_NAV_GROUPS = [
@@ -29,6 +31,12 @@ export const ADMIN_NAV_GROUPS = [
             { label: "Membership Applications", path: "/admin/members/applications", badge: 5 },
             { label: "Member Groups", path: "/admin/members/groups" },
         ],
+    },
+    {
+        id: "vehicles",
+        label: "Fleet & Vehicles",
+        icon: Bus,
+        path: "/admin/vehicles",
     },
     {
         id: "savings",
@@ -99,6 +107,12 @@ export const ADMIN_NAV_GROUPS = [
             { label: "Financial Reports", path: "/admin/reports/financial" },
             { label: "Risk Reports", path: "/admin/reports/risk" },
         ],
+    },
+    {
+        id: "support",
+        label: "Support Requests",
+        icon: LifeBuoy,
+        path: "/admin/support",
     },
     {
         id: "notifications",

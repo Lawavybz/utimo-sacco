@@ -33,6 +33,7 @@ import ApprovalLimitsPage from './pages/admin/staff/ApprovalLimitsPage'
 import ReportsPage from './pages/admin/ReportsPage'
 import NotificationsPage from './pages/admin/NotificationsPage'
 import SupportRequestsPage from './pages/admin/SupportRequestsPage'
+import AdminVehiclesPage from './pages/admin/vehicles/AdminVehiclesPage'
 import SaccoProfilePage from './pages/admin/settings/SaccoProfilePage'
 import SystemSettingsPage from './pages/admin/settings/SystemSettingsPage'
 import AuditLogPage from './pages/admin/settings/AuditLogPage'
@@ -90,6 +91,7 @@ import FinanceNotificationsPage from './pages/finance/FinanceNotificationsPage'
 import FinanceProfilePage from './pages/finance/FinanceProfilePage'
 import FinanceDividendsPage from './pages/finance/FinanceDividendsPage'
 import FinanceDisbursementsPage from './pages/finance/FinanceDisbursementsPage'
+import FinanceVehicleContributionPage from './pages/finance/FinanceVehicleContributionPage'
 
 // Session & Route Protection
 import SessionTimeoutGuard from './components/SessionTimeoutGuard'
@@ -154,6 +156,7 @@ export default function App() {
             <Route path="/admin/reports/risk" element={<ReportsPage initialTab="risk" />} />
             <Route path="/admin/notifications" element={<NotificationsPage />} />
             <Route path="/admin/support" element={<SupportRequestsPage />} />
+            <Route path="/admin/vehicles" element={<AdminVehiclesPage />} />
             <Route path="/admin/settings/profile" element={<SaccoProfilePage />} />
             <Route path="/admin/settings/system" element={<SystemSettingsPage />} />
             <Route path="/admin/settings/audit-log" element={<AuditLogPage />} />
@@ -251,6 +254,7 @@ export default function App() {
             <Route path="/finance/profile" element={<FinanceProfilePage />} />
             <Route path="/finance/dividends" element={<FinanceDividendsPage />} />
             <Route path="/finance/disbursements" element={<FinanceDisbursementsPage />} />
+            <Route path="/finance/transactions/vehicle-contribution" element={<FinanceVehicleContributionPage />} />
           </Route>
         </Routes>
       </BrowserRouter>

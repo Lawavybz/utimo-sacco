@@ -14,6 +14,7 @@ import {
     Bell,
     UserCircle,
     Percent,
+    Car,
 } from "lucide-react";
 
 export const FINANCE_INFO = {
@@ -45,6 +46,11 @@ export const financeNavGroups = [
                 label: "Record Contribution",
                 path: "/finance/transactions/contribution",
                 icon: PlusCircle,
+            },
+            {
+                label: "Vehicle Contribution",
+                path: "/finance/transactions/vehicle-contribution",
+                icon: Car,
             },
             {
                 label: "Record Withdrawal",

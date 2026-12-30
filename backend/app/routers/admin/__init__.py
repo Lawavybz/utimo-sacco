@@ -11,6 +11,7 @@ from . import (
     staff,
     support,
     transactions,
+    vehicles,
 )
 
 router = APIRouter(prefix="/api/admin", tags=["Admin Console"])
@@ -24,3 +25,4 @@ router.include_router(settings.router)
 router.include_router(staff.router)
 router.include_router(support.router)
 router.include_router(transactions.router)
+router.include_router(vehicles.router)
